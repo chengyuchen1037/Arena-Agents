@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.svg" width="128" height="128" alt="Arena-Agents logo: a pixel-art wolf head, lit from the left">
+</p>
+
 # Arena-Agents · AI Werewolf (狼人杀) & Multi-Agent Arena
 
 **English** | [简体中文](README.md)
