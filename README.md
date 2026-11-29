@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.svg" width="128" height="128" alt="Arena-Agents 标志：像素风狼头，左半边受光、右半边背光">
+</p>
+
 # Arena-Agents · AI 狼人杀（Werewolf）多智能体博弈沙盒
 
 [English](README.en.md) | **简体中文**
