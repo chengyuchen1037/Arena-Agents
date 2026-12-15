@@ -8629,3 +8629,560 @@ html[data-layout="phone"] .nr-groups {
   overflow-wrap: anywhere;
 }
 
+
+/* =============================================================================
+   v0.15 - guidance for a first-time user (guide.js): the list of what is missing
+   before a game starts, the tabs of "模型设置", the tour, the glossary notes
+   ============================================================================= */
+
+/* --- the one entry "模型设置" in the header of the participants bar --- */
+.ms-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.ms-entry-title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ms-entry-status {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- the two tabs in the head of the Provider dialog and of the bindings dialog --- */
+.modal-header.ms-header {
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+.ms-header .ms-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: auto;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+}
+
+.ms-tab {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 5px 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ms-tab:hover {
+  color: var(--text-primary);
+}
+
+.ms-tab.active {
+  background: var(--bg-surface);
+  border-color: var(--border-card-subtle);
+  color: var(--blue-text);
+  font-weight: 600;
+  cursor: default;
+}
+
+/* --- the result of a connectivity test, under the model --- */
+.model-item-main {
+  flex-wrap: wrap;
+}
+
+.model-test {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  word-break: break-word;
+}
+
+.model-test.ok {
+  color: var(--success-text);
+}
+
+.model-test.fail {
+  color: var(--danger-text);
+}
+
+/* --- "?" : a term's note --- */
+.help-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border-card-subtle);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.help-dot:hover {
+  border-color: var(--blue-border);
+  color: var(--blue-text);
+}
+
+.help-pop {
+  position: fixed;
+  z-index: 9600;
+  padding: 10px 12px;
+  border: 1px solid var(--border-card-subtle);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.help-pop[hidden],
+.tour-layer[hidden],
+.prep-panel[hidden] {
+  display: none;
+}
+
+.help-pop-term {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.help-pop-text {
+  color: var(--text-secondary);
+}
+
+.btn-help {
+  gap: 5px;
+}
+
+/* --- the help dialog --- */
+#help-modal .modal-card {
+  width: 640px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.help-body {
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.help-heading {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.help-order {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+.help-glossary {
+  margin: 0;
+}
+
+.help-glossary dt {
+  margin-top: 10px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.help-glossary dd {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+}
+
+/* --- 开局准备: in the feed while the game has not started --- */
+.feed-list.has-prep .feed-records-container > .empty-placeholder {
+  display: none;
+}
+
+.prep-card {
+  max-width: 760px;
+  margin: 4px auto 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border-card-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.prep-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prep-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.prep-progress {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.prep-lead {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.prep-steps {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prep-step {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-muted);
+}
+
+.prep-step.is-todo {
+  border-color: var(--amber-border);
+  background: var(--amber-bg-tint);
+}
+
+.prep-step.is-blocked {
+  opacity: 0.72;
+}
+
+.prep-mark {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1.5px solid var(--border-card-subtle);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.prep-step.is-done .prep-mark {
+  border-color: var(--success-tag-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.prep-step.is-todo .prep-mark {
+  border-color: var(--amber-border);
+  color: var(--amber-text);
+}
+
+.prep-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.prep-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prep-step-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.prep-step-head > .btn {
+  margin-left: auto;
+}
+
+.prep-step-summary {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.prep-issues {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prep-issue {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.prep-issue-who {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.prep-issue-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.prep-issue-more {
+  color: var(--text-muted);
+}
+
+.prep-foot {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.prep-start {
+  padding: 7px 22px;
+  font-weight: 600;
+}
+
+.prep-tip {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.prep-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--border-card-subtle);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  font-size: 13px;
+}
+
+.prep-bar-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.prep-bar-text {
+  margin-right: auto;
+  color: var(--text-secondary);
+}
+
+/* --- 界面讲解 --- */
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9700;
+}
+
+.tour-hole {
+  position: fixed;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55);
+  outline: 2px solid var(--blue-border);
+  pointer-events: none;
+  transition: left 0.15s, top 0.15s, width 0.15s, height 0.15s;
+}
+
+.tour-card {
+  position: fixed;
+  padding: 14px 16px;
+  border: 1px solid var(--border-card-subtle);
+  border-radius: 11px;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  color: var(--text-primary);
+}
+
+.tour-count {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tour-title {
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tour-text {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.tour-buttons {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-spacer {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .ms-header .ms-tabs {
+    order: 3;
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+
+  /* the tabs take a line of their own under the title: the head grows by that line (and is never squeezed by a long body) */
+  .modal-header.ms-header {
+    flex-wrap: wrap;
+    height: auto;
+    flex-shrink: 0;
+    row-gap: 6px;
+  }
+
+  .ms-header .modal-title {
+    margin-right: auto;
+  }
+
+  .ms-tab {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  .prep-card {
+    padding: 12px;
+  }
+
+  .prep-issue {
+    flex-wrap: wrap;
+  }
+}
+
+/* a finger needs room: on a phone the "?" is a 40 px box to hit, and the small circle is drawn in its middle */
+html[data-layout="phone"] .help-dot {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: radial-gradient(circle at center, var(--bg-surface) 0 8.5px, var(--border-card-subtle) 8.5px 9.5px, transparent 10px);
+  margin: -8px -6px;
+}
+
+html[data-layout="phone"] .prep-head .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* --- v0.15: the bar of the board (全局初始化, 名册, 复盘全部, 历史对局, 模型设置) is the third row of the top bar ---
+   It used to sit inside the board and went away with it when the board was folded. */
+.topbar > .board-header {
+  margin-bottom: 0;
+  padding-top: 5px;
+  border-top: 1px solid var(--border-card-subtle);
+}
+
+.topbar > .board-header .section-title {
+  padding: 0;
+  font-weight: 700;
+}
+
+/* a phone shows this row in the 玩家 tab only (as before: the feed and the channels have no room for it) */
+html[data-layout="phone"] .topbar > .board-header {
+  display: none;
+}
+
+html[data-layout="phone"] .topbar[data-phone-tab="players"] > .board-header {
+  display: flex;
+  margin-bottom: 0;
+}
+
+/* --- v0.15: the project's logo (a 32x32 pixel-art wolf head) beside the name --- */
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+html[data-layout="phone"] .brand-logo {
+  width: 24px;
+  height: 24px;
+}
+
+.help-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.help-brand img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.help-brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.help-brand-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}

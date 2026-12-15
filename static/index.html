@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ffffff" />
   <title>Arena-Agents</title>
+  <!-- v0.15：项目的标志（32×32 像素风狼头，同 docs/images/logo.svg）：标签页图标、顶栏、帮助窗口 -->
+  <link rel="icon" type="image/svg+xml" href="static/img/logo.svg?v=0.15.0" />
   <!-- 相对路径：本地 "/" 与子路径反代（如 /arena/）均可用；页面需带结尾斜杠访问 -->
-  <link rel="stylesheet" href="static/css/style.css?v=0.14.0" />
+  <link rel="stylesheet" href="static/css/style.css?v=0.15.0" />
   <!-- v0.12.1: 平台检测放在 head 里同步执行，首屏就按设备（手机 / 平板 / 桌面）布局，不会闪一下 -->
-  <script src="static/js/platform.js?v=0.14.0"></script>
+  <script src="static/js/platform.js?v=0.15.0"></script>
   <script>
     (function () {
       var P = window.ArenaPlatform;
@@ -19,10 +21,11 @@
 <body>
   <!-- 顶部导航与控制栏：第一行是主控制（含视角标签），第二行是对局状态（系统状态标签 / 阶段 / 请求进度 / 主持人）。
        手机上第一行只保留标题、视角标签和开始/暂停/继续，其余按钮收进「⋯」菜单（app.js 把真实按钮移进菜单）。 -->
-  <header class="topbar" id="topbar">
+  <header class="topbar" id="topbar" data-phone-tab="feed">
     <div class="topbar-main">
       <div class="topbar-left">
         <div class="brand-group">
+          <img class="brand-logo" src="static/img/logo.svg?v=0.15.0" width="28" height="28" alt="" aria-hidden="true" />
           <span class="brand-title" id="app-title">Arena-Agents</span>
           <span class="version-badge" id="app-version"></span>
         </div>
@@ -31,6 +34,12 @@
         <button class="btn btn-settings" id="btn-open-settings-modal" title="设置：导出存档、导入存档">
           <span class="settings-icon" aria-hidden="true">⚙</span>
           <span class="settings-label">设置</span>
+        </button>
+
+        <!-- v0.15：帮助（界面讲解、第一次使用的顺序、名词解释）；手机上收进「⋯」菜单 -->
+        <button class="btn btn-xs btn-help" id="btn-open-help" title="帮助：界面讲解、第一次使用的顺序、名词解释">
+          <span aria-hidden="true">?</span>
+          <span class="help-label">帮助</span>
         </button>
 
         <button class="btn btn-xs layout-toggle" id="btn-toggle-board" title="折叠/展开参与者栏" aria-pressed="false">
@@ -113,6 +122,42 @@
       <button type="button" class="mod-chip" id="mod-chip" data-actor="moderator" title="主持人" aria-haspopup="dialog"></button>
     </div>
 
+    <!-- v0.15：参与者栏的按钮（全局初始化、名册、复盘全部、历史对局、模型设置）是顶栏的第三行，不在看板里：
+         看板折叠之后它们还在原处。手机上这一行只在「玩家」页显示 -->
+    <div class="board-header" id="board-header">
+      <div class="board-header-left">
+        <span class="section-title">参与者</span>
+        <!-- v0.14 (H19)：全局初始化——默认只处理未初始化 / 需重新初始化 / 失败的 bot；旁边是各状态的个数（✔ ⚠ ✖ ⏳ ○），运行中显示进度。由 bots.js 驱动 -->
+        <button class="btn btn-xs btn-primary-outline" id="btn-init-all" title="让还没有初始化（或需要重新初始化）的玩家读契约和规则，写出自己的笔记和打法；也可以全部重做">⚙ 全局初始化</button>
+        <button type="button" class="help-dot" data-help="init" aria-label="初始化是什么">?</button>
+        <span class="init-summary" id="init-summary" hidden></span>
+        <div class="menu-wrap">
+          <button class="btn btn-xs" id="btn-roster-menu" aria-haspopup="true" aria-expanded="false" aria-controls="roster-menu"
+                  title="名册：本局是否加载记忆、清除全部学到的记忆、重新生成全部头像（备份请用「设置」里的导出存档）">名册 ▾</button>
+          <div class="dropdown" id="roster-menu" role="menu" hidden>
+            <label class="dropdown-item check" title="关闭后，本局的系统提示词不包含记忆段（记忆文件本身不受影响）">
+              <input type="checkbox" id="chk-memory-enabled" />
+              <span>本局加载记忆</span>
+            </label>
+            <button type="button" class="dropdown-item" id="btn-roster-regen" role="menuitem" data-roster-action="regen">🎲 重新生成全部头像</button>
+            <button type="button" class="dropdown-item danger" id="btn-roster-clear" role="menuitem" data-roster-action="clear">清除全部学到的记忆…</button>
+            <div class="dropdown-note form-hint" id="roster-usage"></div>
+          </div>
+        </div>
+        <button class="btn btn-xs btn-primary-outline" id="btn-review-all" hidden title="对局结束后，让每名玩家用自己的模型复盘本局（最多 60 秒）：更新自己的记忆，也可能提出对底层设定的修改">复盘全部</button>
+      </div>
+      <div class="board-header-right" id="board-header-right">
+        <button class="btn btn-xs" id="btn-open-history-modal" title="历史对局：重放、继续或删除保存过的对局">📜 历史对局</button>
+        <!-- v0.15：一个入口「模型设置」，里面两个页签：接入模型（Provider）/ 模型绑定。右边是主持人当前绑定的模型和状态圆点 -->
+        <button class="btn btn-xs btn-primary-outline ms-entry" id="btn-open-bindings-modal"
+                title="模型设置：接入模型服务（Provider：地址、API Key、模型与价格），并为主持人与每位玩家选择模型 / 思考深度">
+          <span class="ms-entry-title">⚙ 模型设置</span>
+          <span id="api-status-dot" class="api-dot"></span>
+          <span id="api-status-label" class="ms-entry-status">模型绑定</span>
+        </button>
+      </div>
+    </div>
+
     <!-- 手机：「⋯」菜单（里面是被移进来的真实按钮；回到宽屏时会放回原位） -->
     <div class="more-menu" id="more-menu" role="menu" hidden>
       <div class="more-menu-list" id="more-menu-list"></div>
@@ -164,37 +209,6 @@
   <main class="main-container" id="main-container" data-phone-tab="feed">
     <!-- 上半部分：参与者栏（12 张玩家卡片 + 末尾的阵营摘要条） -->
     <section class="board-section" id="board-section">
-      <div class="board-header" id="board-header">
-        <div class="board-header-left">
-          <h2 class="section-title">参与者</h2>
-          <!-- v0.14 (H19)：全局初始化——默认只处理未初始化 / 需重新初始化 / 失败的 bot；旁边是各状态的个数（✔ ⚠ ✖ ⏳ ○），运行中显示进度。由 bots.js 驱动 -->
-          <button class="btn btn-xs btn-primary-outline" id="btn-init-all" title="让还没有初始化（或需要重新初始化）的玩家读契约和规则，写出自己的笔记和打法；也可以全部重做">⚙ 全局初始化</button>
-          <span class="init-summary" id="init-summary" hidden></span>
-          <div class="menu-wrap">
-            <button class="btn btn-xs" id="btn-roster-menu" aria-haspopup="true" aria-expanded="false" aria-controls="roster-menu"
-                    title="名册：本局是否加载记忆、清除全部学到的记忆、重新生成全部头像（备份请用「设置」里的导出存档）">名册 ▾</button>
-            <div class="dropdown" id="roster-menu" role="menu" hidden>
-              <label class="dropdown-item check" title="关闭后，本局的系统提示词不包含记忆段（记忆文件本身不受影响）">
-                <input type="checkbox" id="chk-memory-enabled" />
-                <span>本局加载记忆</span>
-              </label>
-              <button type="button" class="dropdown-item" id="btn-roster-regen" role="menuitem" data-roster-action="regen">🎲 重新生成全部头像</button>
-              <button type="button" class="dropdown-item danger" id="btn-roster-clear" role="menuitem" data-roster-action="clear">清除全部学到的记忆…</button>
-              <div class="dropdown-note form-hint" id="roster-usage"></div>
-            </div>
-          </div>
-          <button class="btn btn-xs btn-primary-outline" id="btn-review-all" hidden title="对局结束后，让每名玩家用自己的模型复盘本局（最多 60 秒）：更新自己的记忆，也可能提出对底层设定的修改">复盘全部</button>
-        </div>
-        <div class="board-header-right" id="board-header-right">
-          <button class="btn btn-xs" id="btn-open-history-modal" title="历史对局：重放、继续或删除保存过的对局">📜 历史对局</button>
-          <button class="btn btn-xs" id="btn-open-bindings-modal" title="为主持人与每位玩家选择 Provider / 模型 / 思考深度">
-            <span id="api-status-dot" class="api-dot"></span>
-            <span id="api-status-label">模型绑定</span>
-          </button>
-          <button class="btn btn-xs" id="btn-open-provider-modal" title="管理 Provider（协议、Base URL、API Key、模型与价格）">Provider</button>
-        </div>
-      </div>
-
       <!-- 由 JS 渲染：12 张玩家卡片（编号 · 像素头像 · 昵称 · 身份；点击打开详情） -->
       <div class="participants-grid" id="participants-grid"></div>
 
@@ -236,6 +250,8 @@
         </div>
 
         <div class="feed-list" id="feed-list">
+          <!-- v0.15：开局准备（guide.js）。只在对局还没开始时显示：还差哪几步、每步去哪里做 -->
+          <div class="prep-panel" id="prep-panel" hidden></div>
           <div id="feed-records-container" class="feed-records-container"></div>
         </div>
 
@@ -276,8 +292,13 @@
   <!-- Provider 管理弹窗 -->
   <div class="modal-backdrop" id="provider-modal" style="display: none">
     <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <span class="modal-title">Provider 管理</span>
+      <div class="modal-header ms-header">
+        <span class="modal-title">模型设置</span>
+        <div class="ms-tabs" role="tablist" aria-label="模型设置">
+          <button type="button" class="ms-tab active" role="tab" aria-selected="true" tabindex="-1">① 接入模型（Provider）</button>
+          <button type="button" class="ms-tab" role="tab" aria-selected="false" id="btn-ms-to-bindings">② 模型绑定</button>
+        </div>
+        <button type="button" class="help-dot" data-help="provider" aria-label="Provider 是什么">?</button>
         <button class="btn btn-xs" id="btn-close-provider-modal">✕</button>
       </div>
 
@@ -398,8 +419,14 @@
   <!-- 模型绑定弹窗：主持人与每位玩家的 Provider / 模型 / 思考深度 -->
   <div class="modal-backdrop" id="bindings-modal" style="display: none">
     <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <span class="modal-title">模型绑定</span>
+      <div class="modal-header ms-header">
+        <span class="modal-title">模型设置</span>
+        <div class="ms-tabs" role="tablist" aria-label="模型设置">
+          <button type="button" class="ms-tab" role="tab" aria-selected="false" id="btn-open-provider-modal"
+                  title="管理 Provider（协议、Base URL、API Key、模型与价格）">① 接入模型（Provider）</button>
+          <button type="button" class="ms-tab active" role="tab" aria-selected="true" tabindex="-1">② 模型绑定</button>
+        </div>
+        <button type="button" class="help-dot" data-help="binding" aria-label="模型绑定是什么">?</button>
         <button class="btn btn-xs" id="btn-close-bindings-modal">✕</button>
       </div>
       <div class="modal-body">
@@ -410,6 +437,8 @@
         <div class="templates-section" id="templates-section">
           <div class="templates-header">
             <span class="provider-section-title">模型模板（固定 3 个槽位）</span>
+            <button type="button" class="help-dot" data-help="template" aria-label="模型模板是什么">?</button>
+            <button type="button" class="help-dot" data-help="depth" aria-label="思考深度是什么" title="思考深度是什么">深度?</button>
             <span class="form-hint" id="templates-lock-hint"></span>
           </div>
           <div class="template-slots" id="template-slots"></div>
@@ -615,26 +644,43 @@
     </div>
   </div>
 
-  <script src="static/js/core.js?v=0.14.0"></script>
-  <script src="static/js/avatar.js?v=0.14.0"></script>
-  <script src="static/js/store.js?v=0.14.0"></script>
-  <script src="static/js/view.js?v=0.14.0"></script>
-  <script src="static/js/layout.js?v=0.14.0"></script>
-  <script src="static/js/providers.js?v=0.14.0"></script>
-  <script src="static/js/botlib.js?v=0.14.0"></script>
-  <script src="static/js/botedit.js?v=0.14.0"></script>
-  <script src="static/js/bots.js?v=0.14.0"></script>
-  <script src="static/js/thoughts.js?v=0.14.0"></script>
-  <script src="static/js/calllog.js?v=0.14.0"></script>
-  <script src="static/js/budget.js?v=0.14.0"></script>
-  <script src="static/js/archive.js?v=0.14.0"></script>
-  <script src="static/js/marks.js?v=0.14.0"></script>
-  <script src="static/js/takeover.js?v=0.14.0"></script>
-  <script src="static/js/composer.js?v=0.14.0"></script>
-  <script src="static/js/endreview.js?v=0.14.0"></script>
-  <script src="static/js/history.js?v=0.14.0"></script>
-  <script src="static/js/settings.js?v=0.14.0"></script>
-  <script src="static/js/replay.js?v=0.14.0"></script>
-  <script src="static/js/app.js?v=0.14.0"></script>
+  <!-- v0.15（guide.js）：帮助窗口、名词解释的小浮层、界面讲解的遮罩 -->
+  <div class="modal-backdrop" id="help-modal" style="display: none">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-header">
+        <span class="modal-title" id="help-title">帮助</span>
+        <button class="btn btn-xs" id="btn-close-help" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body help-body" id="help-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-default" id="btn-help-ok">关闭</button>
+      </div>
+    </div>
+  </div>
+  <div class="help-pop" id="help-pop" role="note" hidden></div>
+  <div class="tour-layer" id="tour-layer" hidden></div>
+
+  <script src="static/js/core.js?v=0.15.0"></script>
+  <script src="static/js/avatar.js?v=0.15.0"></script>
+  <script src="static/js/store.js?v=0.15.0"></script>
+  <script src="static/js/view.js?v=0.15.0"></script>
+  <script src="static/js/layout.js?v=0.15.0"></script>
+  <script src="static/js/providers.js?v=0.15.0"></script>
+  <script src="static/js/botlib.js?v=0.15.0"></script>
+  <script src="static/js/botedit.js?v=0.15.0"></script>
+  <script src="static/js/bots.js?v=0.15.0"></script>
+  <script src="static/js/thoughts.js?v=0.15.0"></script>
+  <script src="static/js/calllog.js?v=0.15.0"></script>
+  <script src="static/js/budget.js?v=0.15.0"></script>
+  <script src="static/js/archive.js?v=0.15.0"></script>
+  <script src="static/js/marks.js?v=0.15.0"></script>
+  <script src="static/js/takeover.js?v=0.15.0"></script>
+  <script src="static/js/composer.js?v=0.15.0"></script>
+  <script src="static/js/endreview.js?v=0.15.0"></script>
+  <script src="static/js/history.js?v=0.15.0"></script>
+  <script src="static/js/settings.js?v=0.15.0"></script>
+  <script src="static/js/replay.js?v=0.15.0"></script>
+  <script src="static/js/guide.js?v=0.15.0"></script>
+  <script src="static/js/app.js?v=0.15.0"></script>
 </body>
 </html>

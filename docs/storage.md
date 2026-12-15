@@ -1,5 +1,7 @@
 # Data, Storage and Encryption
 
+<sub>[← Project home](../README.en.md) · [Documentation index](README.md) · [Architecture](architecture.en.md) · [Bots](bots.md) · [Providers](providers.md) · [Storage](storage.md) · [Archives](archive.md) · [UI guide](ui-guide.md)</sub>
+
 > **v0.13.** Replaces the v0.12.1 "workspaces" page. In v0.13 there is **one data directory** and nothing to
 > choose; only the API keys are encrypted.
 >

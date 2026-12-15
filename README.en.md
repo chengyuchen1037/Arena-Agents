@@ -2,9 +2,35 @@
   <img src="docs/images/logo.svg" width="128" height="128" alt="Arena-Agents logo: a pixel-art wolf head, lit from the left">
 </p>
 
-# Arena-Agents · AI Werewolf (狼人杀) & Multi-Agent Arena
+<h1 align="center">Arena-Agents</h1>
 
-**English** | [简体中文](README.md)
+<p align="center">
+  <b>AI Werewolf (狼人杀) · a multi-agent game arena</b><br>
+  Every player and the moderator is an asynchronous LLM agent, the rules are a Markdown scenario, and you can take a seat over and play yourself.
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.15.0-blue.svg" alt="Version"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python"></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg" alt="FastAPI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#configure-a-model">Configure a model</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#architecture-actor--worker">Architecture</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#release">Release</a>
+</p>
+
+<img src="docs/images/v014-main-view.png" alt="Arena-Agents AI Werewolf live game view (god view): pixel avatars with seat bubbles and identity tags, the status and viewpoint labels, a sealed-vote request card" width="100%">
 
 **Arena-Agents is an open-source AI Werewolf (狼人杀), social-deduction and multi-agent game arena.**
 It is a game-agnostic sandbox for LLM agents: a Markdown scenario defines the game rules, **every
@@ -15,19 +41,150 @@ ledger. The bundled scenario is a complete 12-player Werewolf game; the same eng
 social-deduction or tabletop rules. Keywords: **AI 狼人杀, 狼人杀, 多智能体狼人杀, AI 多智能体博弈, social deduction, AI Werewolf,
 LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
 
-[![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.14.0-blue.svg)](CHANGELOG.md)
-
----
-
 **Arena-Agents 是一个开源的 AI 狼人杀、社交推理与多智能体博弈沙盒。**
 游戏规则写在可执行 Markdown 剧本中，引擎负责玩家、发言、投票、频道、事件与断点恢复。内置一套完整的 12 人狼人杀，也可用同一引擎运行其他社交推理/桌游规则。
 
-<img src="docs/images/v014-main-view.png" alt="Arena-Agents AI Werewolf live game view (god view): pixel avatars with seat bubbles and identity tags, the status and viewpoint labels, a sealed-vote request card" width="100%">
+## At a glance
+
+| 🐺 A player is a bot | ⚡ Every agent is asynchronous | 🎮 Take a seat yourself |
+|---|---|---|
+| A name, an avatar and four layers of memory: one model, clearly different voices. | Actor + Worker: each message wakes its readers, the engine checks at the moment of commit. | Take any seat over; you pass the same commit gate as an agent, and agents can be soft-paused. |
+| **📜 The rules are Markdown** | **💰 You see what it costs** | **🔐 Your data stays yours** |
+| The engine knows no game vocabulary: another scenario is another game. | Four kinds of tokens priced exactly, a token / dollar limit per game, optional force stop. | One data directory, only the API keys are encrypted, the whole archive is one file. |
+
+## Quick start
+
+### Requirements
+
+- Python 3.12
+- Node.js 20 only for the optional frontend tests
+- A provider API key (OpenAI-compatible, OpenAI Responses, or Anthropic)
+
+### Run locally
+
+```bash
+git clone <repository-url> Arena-Agents
+cd Arena-Agents
+
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open <http://127.0.0.1:8000>.
+
+On first launch Arena-Agents creates its data directory `data/` in the **program folder** (the one that holds
+`app/` and `config.yml`, wherever you start the server from). Providers, bindings, bots, games and logs
+are all in it; there is no folder to choose. Provider settings are configured from the UI; no `.env` file is
+required for local use. On the first start the twelve default bots (Alice…Leo, the repository's `bots/`) are copied into
+it; they have to be **initialized** before a game can start (step 7 of "Configure a model" below).
+
+> **⚠ The data lives inside the program folder.** Deleting or re-installing it, a fresh `git clone`, or
+> `git clean -xdf` takes your games with it. Export an archive now and then (**⚙ Settings → Export archive**,
+> see "Data and archives" below).
+
+### Demo mode (no model / API key)
+
+```bash
+ARENA_DEMO=1 uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Scripted bots play the moderator and the 12 players through the real engine, channels, floors,
+requests and UI, with no network traffic and no cost. The data goes to `.demo-data/demo/`, so a demo never
+mixes into your real history. In the demo the twelve bots start out initialized (✔, with fixed answers and no model call), so you can start a game
+at once; initialization and review are answered by the demo bots as well. You can also take over a seat, use the input
+box and replay finished games.
+
+<details>
+<summary><b>Expand: Isolated dev instances and real-model smoke tests</b></summary>
+
+### Isolated dev instances and real-model smoke tests
+
+```bash
+# An instance fully isolated from your real data (data in .demo-data/, git-ignored)
+python tools/dev_server.py --demo --port 8123
+python tools/dev_server.py --copy-providers-from "<program dir>/data" --port 8124   # copies providers, keys + bindings; calls real models and COSTS credits
+
+# A real-model smoke test with a hard call budget (costs credits): in a scratch data directory the bots are initialized
+# first and the game follows; when it ends it prints tool usage, the speeches the engine sent back (TOO_LONG / FORMAT),
+# the prompt-cache hit rate and the floor timeline. --init fixed (default) commits a fixed initialization and calls no
+# model for it; --init real lets the bots really initialize
+python tools/real_smoke.py --from "<program dir>/data" --scenario scenarios/minimal_test.md --players 4 --max-calls 60
+python tools/real_smoke.py --from "<program dir>/data" --init real --players 4 --max-calls 120
+
+# One real initialization of the default bot library (once before a release; --write-library is what writes into bots/)
+python tools/init_default_bots.py --from "<program dir>/data" --dry-run
+python tools/init_default_bots.py --check
+```
+
+Both scripts only **read** your data directory (they copy the providers and keys into a private scratch directory and
+work there), both have a hard budget (`--max-calls`), and no test or automatic flow ever runs them. Usage, options, the
+order of magnitude of the cost and how to review the result: [docs/real-model-runs.md](docs/real-model-runs.md) (Chinese).
+
+</details>
+
+<details>
+<summary><b>Expand: Run with Docker Compose</b></summary>
+
+### Run with Docker Compose
+
+```bash
+cp .env.example .env
+# Recommended: set ARENA_API_TOKEN to protect API writes.
+# Generate a 32-byte master key outside the repository:
+python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())" \
+  > /secure/arena-master-key
+
+export ARENA_MASTER_KEY_HOST_FILE=/secure/arena-master-key
+docker compose up -d --build
+```
+
+The container runs as uid 10001, serves on host `127.0.0.1:${PORT:-8000}` by default, and stores
+all runtime data in `/app/data` (the named volume `arena-appdata`; the v0.12.1 `/data` volume is neither reused
+nor deleted). The master key that encrypts the API keys must be a Docker Secret or a separate readable file;
+without it the app refuses to save a key instead of writing it in the clear. Upgrading from v0.12.1:
+[docs/storage.md](docs/storage.md#upgrading-from-v0121).
+
+</details>
+
+> **First time here?** After the start the **开局准备** checklist in the middle of the page says what is still missing (connect a model → bind models → complete the personas → initialize), and the button of each step takes you to the place; **? 帮助** in the top bar has a one-minute tour and a glossary. Without an API key you can try the [demo mode](#demo-mode-no-model--api-key) first.
+
+## Configure a model
+
+1. Click **⚙ 模型设置** in the top bar and, in the tab **① 接入模型（Provider）**, **新增 Provider**.
+2. Choose the protocol:
+   - **OpenAI Chat Completions**
+   - **OpenAI Responses**
+   - **Anthropic Messages**
+3. Enter a display name, Base URL and API Key.
+4. Choose whether to auto-append API paths:
+   - **On**: Base URL is a root; Arena-Agents shows and uses
+     `/v1/chat/completions`, `/v1/responses` or `/v1/messages`, and `/v1/models` for discovery.
+   - **Off**: Base URL is the complete message endpoint. It is sent verbatim; automatic model
+     discovery is disabled, so enter model IDs manually.
+5. Fetch models (when auto-append is on) and select **one** model. A model has **four** prices per
+   1M tokens: input (uncached, required), output (required), cache read and cache write (optional:
+   empty = billed like input). The dialog's **price source** (by default LiteLLM's price table) can
+   match the model and fill in the four prices and the context window; you can still edit every number.
+   No match = nothing is filled in; prices never default to a hidden value.
+   Then click **测试连接** beside the model to check that the address, the key and the model ID work (v0.15).
+6. In the tab **② 模型绑定**, create templates 1/2/3 or bind a Provider/model/reasoning depth per
+   player and the moderator. Check players and click a template to apply it. A binding follows the bot, so dragging a
+   seat does not change it.
+7. Click **⚙ 全局初始化** (Initialize all) in the top bar: each of the twelve bots reads the official contract and
+   the rules and writes down its own understanding (in parallel, 120 s each). Only then can you press *Start*; a bot
+   that is not ready is listed by the start check.
+
+Full details: [docs/providers.md](docs/providers.md).
 
 ## Highlights
+
+Grouped by theme; open a group for the details. The version in brackets is when the feature arrived.
+
+<details open>
+<summary><b>🐺 Bots and memory</b></summary>
 
 - **A player is a bot: a name, an avatar and four layers of memory (v0.14)** — a seat is only "where this game sits":
   before the game starts you can drag a card to another seat and the bot's memory and model are unaffected. Every bot
@@ -53,18 +210,15 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
   longer ask for "short thinking".
 - **Identities are dealt when the game starts (v0.14)** — before the start no identity exists or is shown anywhere
   (no tag, not even a "?"); the deal happens when you press *Start* and the start check passes. *Re-deal* is gone.
-- **Five settings sections and new file formats (v0.14)** — ⚙ Settings has ① whole archive ② core files ③ official
-  contract ④ rules ⑤ game management. The archive (`.arenaagents` format 2, which still imports v0.13 archives) now
-  holds every file of the data directory and logs are no longer optional; a single bot (`.arenabot`) and a single game
-  (`.arenagame`) can be exported / imported too. API-key handling is unchanged: optional, and only the keys are
-  encrypted with your password.
-- **Seat bubbles, status and viewpoint tags (v0.14)** — the translucent bubble on a card's corner is the seat number,
-  ✔ ⚠ ✖ ⏳ ○ next to a name show its initialization state, and the second row of the top bar starts with a **status tag**
-  (not initialized / initializing / before the game / in game / paused / finished / reviewing) and a **viewpoint tag**
-  (global view / Alice's view / Alice's view (taking over)).
 - **A benchmark (v0.14)** — `bench/` is a reproducible suite that quantifies "do the players sound different?" and "do
   they judge by the hard facts?"; the v0.13.1 player (`LegacyBrain`) is the baseline. See
   [bench/README.md](bench/README.md) (Chinese).
+
+</details>
+
+<details>
+<summary><b>🎮 Playing and watching</b></summary>
+
 - **Play a seat yourself: take-over (v0.13)** — while the game has not started or is paused, *Take over X* in the
   menu of the viewpoint tag lets you play one player: its agent is paused (and costs no tokens),
   you see that seat's viewpoint, and leaving (again only while the game is not running) gives the seat back —
@@ -82,11 +236,6 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
   grey *禁言中* ("muted", hover for the reason). *End my turn* appears while you hold the floor; the *Ability*
   button releases active abilities such as the white wolf's explosion; votes and other choice requests require
   **pick, then Submit**, so a stray click cannot answer for you, and still show a countdown. Challenging the moderator is done in the private chat with the moderator.
-- **One file for everything (v0.13)** — the whole archive is a single `.arenaagents` file. Its contents (bots,
-  games, logs, providers …) are not encrypted; only the API keys can optionally be exported, encrypted with a strong
-  password of your choice. Export and import show progress; import verifies the format version and the SHA-256 of
-  every file, backs the current data up before replacing it and rolls back on failure. A conversion script brings
-  v0.12.1 data over.
 - **History and replay (v0.13)** — every game is listed; continue it, delete it ("deleting a game does not undo what a
   bot already learned from a review") or **replay** it with pause, 0.5×–8× speed, a draggable seek bar, skip-idle and
   viewpoint switching. Since v0.14 the settings' *game management* also shows each game's status, review progress and
@@ -95,6 +244,19 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
   thoughts and text for each wake-up, without tool calls. The top-right *Log* lists the current game's LLM calls,
   retries, timeouts and errors, with actor and error-only filters. While a take-over is in progress and the game
   is unfinished, other players' thoughts stay closed.
+- **Spectator UI** — players are shown as a pixel avatar + name + role tag (only once the game has started); click a
+  player card for the bot panel, the thinking record and the token statistics. The feed shows spoken messages and request cards only
+  (whole messages, no streaming) and supports a god view or any player's view.
+- **Seat bubbles, status and viewpoint tags (v0.14)** — the translucent bubble on a card's corner is the seat number,
+  ✔ ⚠ ✖ ⏳ ○ next to a name show its initialization state, and the second row of the top bar starts with a **status tag**
+  (not initialized / initializing / before the game / in game / paused / finished / reviewing) and a **viewpoint tag**
+  (global view / Alice's view / Alice's view (taking over)).
+
+</details>
+
+<details>
+<summary><b>⚙️ The engine and the moderator</b></summary>
+
 - **Every agent is asynchronous (v0.12)** — each player and the moderator is an Actor + Worker. The
   actor is never blocked by thinking or tool execution; speech, votes, challenges and abilities can
   happen at any time and are validated by the engine *at commit time*.
@@ -104,15 +266,6 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
   `sleep(seconds)` sets its own alarm. Tokens are managed by orchestration: one persistent append-only
   conversation per agent (so provider prompt caches hit), messages that arrive mid-run are merged into
   the running activation, and a conversation is compacted only when the model window is nearly full.
-- **Per-game spending limit** — a button next to the token / cost counter sets a token and / or USD
-  limit and lets you choose "stop the game when it is reached" (yellow at 80 %). Cost is computed from
-  **four token classes** (uncached input / cache read / cache write / output) and four prices.
-- **Price source** — the Provider dialog can fill a model's four prices and context window from a price
-  table (default: LiteLLM's `model_prices_and_context_window.json`); you can still edit every number.
-- **Pixel avatars** — every bot has a **pixel avatar** randomly assembled from a procedurally generated parts library
-  (regenerate one or all; the moderator has a random one too; an avatar code can be copied and recreates exactly that
-  avatar). The default bots' avatars are fixed.
-- **Responsive UI** — from a 1920 px desktop to a phone in portrait (layout follows platform and width).
 - **An LLM moderator drives the flow** — taking turns = a moderator announcement + floor management
   (`set_floor_queue` and friends). The rules and the moderator manual live in the scenario; the
   engine contains no game vocabulary.
@@ -125,10 +278,39 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
   never rewrite history.
 - **Executable Markdown scenarios (schema v2)** — identity pool, templates, abilities, checks and
   default limits in the front matter; the body holds the rules and a moderator-only manual.
+
+</details>
+
+<details>
+<summary><b>🤖 Models and cost</b></summary>
+
 - **Multi-provider model routing** — OpenAI Chat Completions, OpenAI Responses and Anthropic
   Messages; every player and the moderator can use a different model and reasoning depth.
 - **Model templates** — save up to three Provider/model/reasoning presets and apply them to
   selected players in one action.
+- **Per-game spending limit** — a button next to the token / cost counter sets a token and / or USD
+  limit and lets you choose "stop the game when it is reached" (yellow at 80 %). Cost is computed from
+  **four token classes** (uncached input / cache read / cache write / output) and four prices.
+- **Price source** — the Provider dialog can fill a model's four prices and context window from a price
+  table (default: LiteLLM's `model_prices_and_context_window.json`); you can still edit every number.
+- **Endpoint preview** — see the exact message and model-list URLs before saving a Provider;
+  either auto-append `/v1/...` paths or point at a complete custom endpoint.
+
+</details>
+
+<details>
+<summary><b>🔐 Data, archives and safety</b></summary>
+
+- **Five settings sections and new file formats (v0.14)** — ⚙ Settings has ① whole archive ② core files ③ official
+  contract ④ rules ⑤ game management. The archive (`.arenaagents` format 2, which still imports v0.13 archives) now
+  holds every file of the data directory and logs are no longer optional; a single bot (`.arenabot`) and a single game
+  (`.arenagame`) can be exported / imported too. API-key handling is unchanged: optional, and only the keys are
+  encrypted with your password.
+- **One file for everything (v0.13)** — the whole archive is a single `.arenaagents` file. Its contents (bots,
+  games, logs, providers …) are not encrypted; only the API keys can optionally be exported, encrypted with a strong
+  password of your choice. Export and import show progress; import verifies the format version and the SHA-256 of
+  every file, backs the current data up before replacing it and rolls back on failure. A conversion script brings
+  v0.12.1 data over.
 - **Data lives in the program folder (v0.13)** — there is exactly one data directory, `<program dir>/data/`
   (no "workspace" to choose; `ARENA_DATA_DIR` overrides it, Docker uses `/app/data`; `data/` is git-ignored).
   Providers, templates, bindings, bots, the official contract, the rules, games and logs are in it.
@@ -137,19 +319,28 @@ LLM Werewolf, AI 桌游, AI 剧本杀, multi-agent game**.
 - **Only the API keys are encrypted** — keys live apart in `secrets.v1.enc` (AES-256-GCM; on Windows the master
   key is protected by DPAPI); everything else (bots, contract, rules, games, logs, settings) is plain text you can read and
   back up.
-- **Endpoint preview** — see the exact message and model-list URLs before saving a Provider;
-  either auto-append `/v1/...` paths or point at a complete custom endpoint.
-- **Spectator UI** — players are shown as a pixel avatar + name + role tag (only once the game has started); click a
-  player card for the bot panel, the thinking record and the token statistics. The feed shows spoken messages and request cards only
-  (whole messages, no streaming) and supports a god view or any player's view.
+
+</details>
+
+<details>
+<summary><b>🖥️ The interface</b></summary>
+
+- **Pixel avatars** — every bot has a **pixel avatar** randomly assembled from a procedurally generated parts library
+  (regenerate one or all; the moderator has a random one too; an avatar code can be copied and recreates exactly that
+  avatar). The default bots' avatars are fixed.
+- **Responsive UI** — from a 1920 px desktop to a phone in portrait (layout follows platform and width).
 - **Demo mode** — `ARENA_DEMO=1` replaces the models with scripted bots, so you can watch a whole
   game without an API key (the twelve bots start out ✔, and initialization and review are answered by the demo bots
   with fixed answers).
 
+</details>
+
 ## Screenshots
 
-| Start check: bots that are not ready are stopped, the dialog lists the reasons per player (v0.14) | Bot panel: name and avatar, initialization state, core editor (v0.14) |
+| The start checklist: which steps are missing, for whom, and where to fix it (v0.15) | ⚙ 模型设置: connecting a model (Provider) and the model bindings are two tabs of one window (v0.15) |
 |---|---|
+| <img src="docs/images/v015-prep-checklist.png" alt="The start checklist: the state of four steps, the players with a problem and a button for each fix; the third row of the top bar holds Initialize all, Roster, History and Model settings" width="100%"> | <img src="docs/images/v015-model-settings.png" alt="The model settings window: the two tabs ① 接入模型（Provider） and ② 模型绑定, with a connection test beside each model" width="100%"> |
+| **Start check: bots that are not ready are stopped, the dialog lists the reasons per player (v0.14)** | **Bot panel: name and avatar, initialization state, core editor (v0.14)** |
 | <img src="docs/images/v014-start-check.png" alt="Start-check dialog: lists the bots that are not ready per player (core changed so initialize again, the last initialization failed, not initialized yet, core not written yet), each with a button such as initialize or import a core; the game has not started and nothing has been dealt" width="100%"> | <img src="docs/images/v014-bot-panel.png" alt="Bot panel: name and avatar (frozen after initialization), the initialized state with re-initialize, the thinking record, the three required sections of the core and its extra section, character counters" width="100%"> |
 | **⚙ Settings: five sections — archive / L0s / contract / rules / games** | **End-of-game review dialog: choose which bots review (60 seconds each at most)** |
 | <img src="docs/images/v014-settings.png" alt="Settings dialog: the five sections archive (export / import), core files, official contract, rules and game management" width="100%"> | <img src="docs/images/v014-review.png" alt="End-of-game dialog: all 12 bots ticked by default, select all / none, Not now or Review" width="100%"> |
@@ -216,119 +407,47 @@ and tool calls go only to a plaintext trace log; the UI never shows them. A laye
 contract is [docs/v0.12-contracts.md](docs/v0.12-contracts.md). The pictures are generated by `tools/make_diagrams.py`
 (SVG, one Chinese and one English file each).
 
-## Quick start
+## Using the UI
 
-### Requirements
+- **Participant bar**: one card per player (bot) — pixel avatar + name + the initialization state (✔ initialized / ⚠ needs
+  a new initialization / ✖ failed / ⏳ initializing / ○ not initialized) + one role tag (only once the game has started),
+  with the state on the avatar's corner (💭 thinking / ⚡ acting / 💤 sleeping; the tooltip of a timed sleep shows the
+  seconds left); the translucent bubble on the card's corner is the seat number. **Before the game starts you can drag a
+  card to change the seat** (long-press and drag on touch screens, Alt+←/→ on the keyboard); the bot's memory and model are
+  unaffected. Click a card for the **bot panel**: the thinking-record window, LLM call counts, the four token kinds, the cache
+  hit rate, cost, and its core files, memory, pending proposals, initialization and review, and `.arenabot`
+  export / import; tool-call details stay out of that chat-like record. Players who are out are greyed. The third row of
+  the top bar (v0.15: no longer inside the board, so it stays when the board is folded) has *⚙ Initialize all*, the *Roster ▾* menu (load memory in this game, clear everything learned, regenerate all
+  avatars) and *Review all*.
+- **Feed**: spoken messages, announcements and **request cards** (votes, choices, questions; with
+  progress and results), rendered whole; no chain of thought, no tool calls, no streaming.
+- **Status tag and viewpoint tag** (the start of the top bar's second row): the status tag reads not initialized /
+  initializing / before the game / in game / paused (with the reason) / finished / reviewing; the viewpoint tag reads
+  "Global view", "Alice's view" or "Alice's view (taking over)" and opens a menu: global view, watch as X (only the
+  channels and messages that player may see), take over X (before the game starts or while it is paused, with a
+  confirmation), leave the take-over. While a seat is played the tag carries 🎮 and is locked to it (leaving again asks
+  for a confirmation and only works while the game is not running). The lock is front-end only: the server still
+  sends the browser the full spectator data (a known limitation, see the plan).
+- **Input box and ability**: the bottom of the feed holds the current channel's input box. On a vote or another
+  request card, pick an answer and then click *Submit*; you can change the pick before submitting, and a deadline
+  never auto-submits it. *End my turn* and *Ability* are described above.
+- **Channel list**: shows each channel's floor state (🎤 turn / 📋 queue / 💬 free discussion /
+  ❄ frozen / 👁 listen-only / 🔇 muted); challenge tickets form their own group; private channels are
+  named after the other person; a channel where it is your turn gets a "your move" mark while you play a seat.
+- **Spending limit**: the button next to the token / cost counter sets a per-game token and / or USD
+  limit, optionally with "stop when reached".
+- **Controls**: Start (it first passes the **start check**: the twelve bots' cores are complete and all ✔, the contract and
+  the scenario are usable, the model bindings are complete — otherwise the problems are listed per player) / Pause / Resume;
+  a finished game can still be resumed (the moderator is told); when a game ends a dialog asks whether the bots should
+  **review** it (you can also do it later).
+- **⚙ Settings / 📜 History**: the five sections of the settings (whole archive, core files, official contract, rules,
+  game management); replay, continue and delete past games (a replay has a bar with ⏮ ▶/⏸, speed, a seek bar and
+  skip-idle).
+- **Responsive layout**: wide, narrow, tablet and phone portrait (mini cards + a bottom tab bar) are
+  chosen from the platform and the width. The board collapses as a whole, separators can be dragged
+  (double-click to reset), and the layout is stored in the browser's `localStorage`.
 
-- Python 3.12
-- Node.js 20 only for the optional frontend tests
-- A provider API key (OpenAI-compatible, OpenAI Responses, or Anthropic)
-
-### Run locally
-
-```bash
-git clone <repository-url> Arena-Agents
-cd Arena-Agents
-
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open <http://127.0.0.1:8000>.
-
-On first launch Arena-Agents creates its data directory `data/` in the **program folder** (the one that holds
-`app/` and `config.yml`, wherever you start the server from). Providers, bindings, bots, games and logs
-are all in it; there is no folder to choose. Provider settings are configured from the UI; no `.env` file is
-required for local use. On the first start the twelve default bots (Alice…Leo, the repository's `bots/`) are copied into
-it; they have to be **initialized** before a game can start (step 7 of "Configure a model" below).
-
-> **⚠ The data lives inside the program folder.** Deleting or re-installing it, a fresh `git clone`, or
-> `git clean -xdf` takes your games with it. Export an archive now and then (**⚙ Settings → Export archive**,
-> see "Data and archives" below).
-
-### Demo mode (no model / API key)
-
-```bash
-ARENA_DEMO=1 uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Scripted bots play the moderator and the 12 players through the real engine, channels, floors,
-requests and UI, with no network traffic and no cost. The data goes to `.demo-data/demo/`, so a demo never
-mixes into your real history. In the demo the twelve bots start out initialized (✔, with fixed answers and no model call), so you can start a game
-at once; initialization and review are answered by the demo bots as well. You can also take over a seat, use the input
-box and replay finished games.
-
-### Isolated dev instances and real-model smoke tests
-
-```bash
-# An instance fully isolated from your real data (data in .demo-data/, git-ignored)
-python tools/dev_server.py --demo --port 8123
-python tools/dev_server.py --copy-providers-from "<program dir>/data" --port 8124   # copies providers, keys + bindings; calls real models and COSTS credits
-
-# A real-model smoke test with a hard call budget (costs credits): in a scratch data directory the bots are initialized
-# first and the game follows; when it ends it prints tool usage, the speeches the engine sent back (TOO_LONG / FORMAT),
-# the prompt-cache hit rate and the floor timeline. --init fixed (default) commits a fixed initialization and calls no
-# model for it; --init real lets the bots really initialize
-python tools/real_smoke.py --from "<program dir>/data" --scenario scenarios/minimal_test.md --players 4 --max-calls 60
-python tools/real_smoke.py --from "<program dir>/data" --init real --players 4 --max-calls 120
-
-# One real initialization of the default bot library (once before a release; --write-library is what writes into bots/)
-python tools/init_default_bots.py --from "<program dir>/data" --dry-run
-python tools/init_default_bots.py --check
-```
-
-Both scripts only **read** your data directory (they copy the providers and keys into a private scratch directory and
-work there), both have a hard budget (`--max-calls`), and no test or automatic flow ever runs them. Usage, options, the
-order of magnitude of the cost and how to review the result: [docs/real-model-runs.md](docs/real-model-runs.md) (Chinese).
-
-### Run with Docker Compose
-
-```bash
-cp .env.example .env
-# Recommended: set ARENA_API_TOKEN to protect API writes.
-# Generate a 32-byte master key outside the repository:
-python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())" \
-  > /secure/arena-master-key
-
-export ARENA_MASTER_KEY_HOST_FILE=/secure/arena-master-key
-docker compose up -d --build
-```
-
-The container runs as uid 10001, serves on host `127.0.0.1:${PORT:-8000}` by default, and stores
-all runtime data in `/app/data` (the named volume `arena-appdata`; the v0.12.1 `/data` volume is neither reused
-nor deleted). The master key that encrypts the API keys must be a Docker Secret or a separate readable file;
-without it the app refuses to save a key instead of writing it in the clear. Upgrading from v0.12.1:
-[docs/storage.md](docs/storage.md#upgrading-from-v0121).
-
-## Configure a model
-
-1. Open **Provider → New Provider**.
-2. Choose the protocol:
-   - **OpenAI Chat Completions**
-   - **OpenAI Responses**
-   - **Anthropic Messages**
-3. Enter a display name, Base URL and API Key.
-4. Choose whether to auto-append API paths:
-   - **On**: Base URL is a root; Arena-Agents shows and uses
-     `/v1/chat/completions`, `/v1/responses` or `/v1/messages`, and `/v1/models` for discovery.
-   - **Off**: Base URL is the complete message endpoint. It is sent verbatim; automatic model
-     discovery is disabled, so enter model IDs manually.
-5. Fetch models (when auto-append is on) and select **one** model. A model has **four** prices per
-   1M tokens: input (uncached, required), output (required), cache read and cache write (optional:
-   empty = billed like input). The dialog's **price source** (by default LiteLLM's price table) can
-   match the model and fill in the four prices and the context window; you can still edit every number.
-   No match = nothing is filled in; prices never default to a hidden value.
-6. In **Model Bindings**, create templates 1/2/3 or bind a Provider/model/reasoning depth per
-   player and the moderator. Check players and click a template to apply it. A binding follows the bot, so dragging a
-   seat does not change it.
-7. Click **⚙ Initialize all** in the participant bar header: each of the twelve bots reads the official contract and
-   the rules and writes down its own understanding (in parallel, 120 s each). Only then can you press *Start*; a bot
-   that is not ready is listed by the start check.
-
-Full details: [docs/providers.md](docs/providers.md).
+Every control is described in [docs/ui-guide.md](docs/ui-guide.md).
 
 ## Data and archives
 
@@ -382,48 +501,6 @@ data/
 Full details: [docs/storage.md](docs/storage.md) (data directory, what is encrypted, Docker, upgrading),
 [docs/archive.md](docs/archive.md) (archive format, verification, password, conversion script; in Chinese) and
 [docs/bots.md](docs/bots.md) (a bot's files and memory; in Chinese).
-
-## Using the UI
-
-- **Participant bar**: one card per player (bot) — pixel avatar + name + the initialization state (✔ initialized / ⚠ needs
-  a new initialization / ✖ failed / ⏳ initializing / ○ not initialized) + one role tag (only once the game has started),
-  with the state on the avatar's corner (💭 thinking / ⚡ acting / 💤 sleeping; the tooltip of a timed sleep shows the
-  seconds left); the translucent bubble on the card's corner is the seat number. **Before the game starts you can drag a
-  card to change the seat** (long-press and drag on touch screens, Alt+←/→ on the keyboard); the bot's memory and model are
-  unaffected. Click a card for the **bot panel**: the thinking-record window, LLM call counts, the four token kinds, the cache
-  hit rate, cost, and its core files, memory, pending proposals, initialization and review, and `.arenabot`
-  export / import; tool-call details stay out of that chat-like record. Players who are out are greyed. The header of the
-  bar has *⚙ Initialize all*, the *Roster ▾* menu (load memory in this game, clear everything learned, regenerate all
-  avatars) and *Review all*.
-- **Feed**: spoken messages, announcements and **request cards** (votes, choices, questions; with
-  progress and results), rendered whole; no chain of thought, no tool calls, no streaming.
-- **Status tag and viewpoint tag** (the start of the top bar's second row): the status tag reads not initialized /
-  initializing / before the game / in game / paused (with the reason) / finished / reviewing; the viewpoint tag reads
-  "Global view", "Alice's view" or "Alice's view (taking over)" and opens a menu: global view, watch as X (only the
-  channels and messages that player may see), take over X (before the game starts or while it is paused, with a
-  confirmation), leave the take-over. While a seat is played the tag carries 🎮 and is locked to it (leaving again asks
-  for a confirmation and only works while the game is not running). The lock is front-end only: the server still
-  sends the browser the full spectator data (a known limitation, see the plan).
-- **Input box and ability**: the bottom of the feed holds the current channel's input box. On a vote or another
-  request card, pick an answer and then click *Submit*; you can change the pick before submitting, and a deadline
-  never auto-submits it. *End my turn* and *Ability* are described above.
-- **Channel list**: shows each channel's floor state (🎤 turn / 📋 queue / 💬 free discussion /
-  ❄ frozen / 👁 listen-only / 🔇 muted); challenge tickets form their own group; private channels are
-  named after the other person; a channel where it is your turn gets a "your move" mark while you play a seat.
-- **Spending limit**: the button next to the token / cost counter sets a per-game token and / or USD
-  limit, optionally with "stop when reached".
-- **Controls**: Start (it first passes the **start check**: the twelve bots' cores are complete and all ✔, the contract and
-  the scenario are usable, the model bindings are complete — otherwise the problems are listed per player) / Pause / Resume;
-  a finished game can still be resumed (the moderator is told); when a game ends a dialog asks whether the bots should
-  **review** it (you can also do it later).
-- **⚙ Settings / 📜 History**: the five sections of the settings (whole archive, core files, official contract, rules,
-  game management); replay, continue and delete past games (a replay has a bar with ⏮ ▶/⏸, speed, a seek bar and
-  skip-idle).
-- **Responsive layout**: wide, narrow, tablet and phone portrait (mini cards + a bottom tab bar) are
-  chosen from the platform and the width. The board collapses as a whole, separators can be dragged
-  (double-click to reset), and the layout is stored in the browser's `localStorage`.
-
-Every control is described in [docs/ui-guide.md](docs/ui-guide.md).
 
 ## Configuration
 
@@ -489,6 +566,9 @@ scripts that call a real model are the two in [docs/real-model-runs.md](docs/rea
 
 ## Project structure
 
+<details>
+<summary><b>Show the project structure</b></summary>
+
 ```text
 app/
 ├─ world/        physical layer: commit gate, ledger, channels, floors, requests, templates, abilities
@@ -521,9 +601,27 @@ docs/            architecture, contract, provider, storage, archive and UI guide
                  screenshots and the architecture pictures
 ```
 
+</details>
+
 ## Release
 
-The current version is **0.14.0**: a player changes from "a seat with a roster entry" into a **bot** — a name, an avatar and four layers
+| Version | What it is about |
+|---|---|
+| **0.15** | Layout and guidance for a first-time user: the start checklist, ⚙ 模型设置, ? 帮助, connection test; adaptive thinking for Anthropic |
+| 0.14 | Players become bots: four memory layers, initialization and review, speech is returned not cut, identities dealt at the start, a benchmark |
+| 0.13.1 | Take-over without stopping: soft pause, private marks, thinking records and an error log |
+| 0.13 | Seat take-over, one input box per channel, one data directory, the `.arenaagents` archive, replay |
+| 0.12.1 | Asynchronous Actor + Worker agents; the engine no longer saves money for you, a per-game budget does |
+
+The current version is **0.15.0**: the layout of the page and guidance for a first-time user — the buttons of the players' bar moved into the
+top bar (they stay when the board is folded), Provider and model bindings are one entry ("⚙ 模型设置"), a checklist in the feed says what is
+missing before a game can start, "? 帮助" has a tour and a glossary, every model of a Provider can be tested; the Anthropic protocol uses
+adaptive thinking and sends no `temperature`. Plan: [docs/v0.15-plan.md](docs/v0.15-plan.md).
+
+<details>
+<summary><b>Upgrade notes and earlier versions</b></summary>
+
+0.14.0: a player changes from "a seat with a roster entry" into a **bot** — a name, an avatar and four layers
 of memory (core / architecture / rules / game) that the Composer mounts into the prompt; a bot **initializes** outside the game (it reads
 the contract and the rules and writes its own understanding and playbook) and **reviews** after it; over-long speech is sent back with
 `TOO_LONG` instead of being truncated and speech only ever comes from the bot itself; identities are dealt when the game starts; the settings
@@ -552,18 +650,24 @@ responsive UI. Every version has a page under
 [Releases](https://github.com/chengyuchen1037/Arena-Agents/releases), and [CHANGELOG.md](CHANGELOG.md) has the
 release notes.
 
+</details>
+
 ## Documentation
 
-- [Architecture (Actor + Worker; Bot = Brain + memory)](docs/architecture.en.md) · [中文](docs/architecture.md)
-- [Bots: core files, four memory layers, initialization and review](docs/bots.md) (Chinese) · [the default bot library](bots/README.md) (Chinese)
-- [Implementation contract](docs/v0.12-contracts.md) (current, Chinese; v0.13 additions are §11, v0.13.1 is §12 and v0.14 is §13) · [v0.14 plan](docs/v0.14-plan.md) (H1–H59) · [v0.13.1 plan](docs/v0.13.1-plan.md) (G1–G45) · [acceptance record](docs/v0.13.1-acceptance.md) · [v0.13 plan](docs/v0.13-plan.md) (F1–F38) · [v0.12.1 plan](docs/v0.12.1-plan.md) (E1–E26) · [v0.12 plan](docs/v0.12-async-agents-plan.md) (history)
-- [The benchmark (bench/)](bench/README.md) (Chinese) · [Running with real models: the smoke test and the default bot library's initialization](docs/real-model-runs.md) (Chinese)
-- [Providers and models](docs/providers.md)
-- [Data, storage and encryption](docs/storage.md)
-- [Archives: export, import and conversion](docs/archive.md) (Chinese)
-- [UI guide](docs/ui-guide.md)
-- [简体中文 README](README.md)
-- [Release notes](CHANGELOG.md)
+| Topic | Documents |
+|---|---|
+| 🏗️ Architecture | [Architecture (Actor + Worker; Bot = Brain + memory)](docs/architecture.en.md) · [中文](docs/architecture.md) |
+| 🐺 Bots | [Bots: core files, four memory layers, initialization and review](docs/bots.md) (Chinese) · [the default bot library](bots/README.md) (Chinese) |
+| 📐 Contract and plans | [Implementation contract](docs/v0.12-contracts.md) (current, Chinese; v0.13 additions are §11, v0.13.1 is §12 and v0.14 is §13) · [v0.15 plan](docs/v0.15-plan.md) (J1–J13, Chinese) · [v0.14 plan](docs/v0.14-plan.md) (H1–H59) · [v0.13.1 plan](docs/v0.13.1-plan.md) (G1–G45) · [acceptance record](docs/v0.13.1-acceptance.md) · [v0.13 plan](docs/v0.13-plan.md) (F1–F38) · [v0.12.1 plan](docs/v0.12.1-plan.md) (E1–E26) · [v0.12 plan](docs/v0.12-async-agents-plan.md) (history) |
+| 📊 Benchmark and real models | [The benchmark (bench/)](bench/README.md) (Chinese) · [Running with real models: the smoke test and the default bot library's initialization](docs/real-model-runs.md) (Chinese) |
+| 🤖 Models | [Providers and models](docs/providers.md) |
+| 💾 Storage | [Data, storage and encryption](docs/storage.md) |
+| 📦 Archives | [Archives: export, import and conversion](docs/archive.md) (Chinese) |
+| 🖥️ Interface | [UI guide](docs/ui-guide.md) |
+| 🌐 Other language | [简体中文 README](README.md) |
+| 📝 Release notes | [Release notes](CHANGELOG.md) |
+
+The index of all documents: [docs/README.md](docs/README.md).
 
 ## Contributing
 
@@ -580,3 +684,5 @@ Issues and pull requests are welcome. Before opening a PR:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+<p align="right"><a href="#arena-agents">↑ back to top</a></p>

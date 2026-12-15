@@ -1,5 +1,15 @@
 # UI Guide
 
+<sub>[← Project home](../README.en.md) · [Documentation index](README.md) · [Architecture](architecture.en.md) · [Bots](bots.md) · [Providers](providers.md) · [Storage](storage.md) · [Archives](archive.md) · [UI guide](ui-guide.md)</sub>
+
+> **New in v0.15.** The buttons that used to sit in the head of the participant bar (*⚙ 全局初始化*, *名册 ▾*, *复盘全部*, *📜 历史对局*) are now the
+> **third row of the top bar**, so they stay when the board is folded. The separate *Provider* button is gone: **⚙ 模型设置** opens one window
+> with two tabs, *① 接入模型（Provider）* and *② 模型绑定*. Before a game starts the feed shows the **开局准备** checklist (what is missing, for
+> whom, and a button to the fix), and **? 帮助** in the top bar has a tour of the page and a glossary. The pictures below were taken with v0.14;
+> apart from these moves the page is the same.
+>
+> <img src="images/v015-prep-checklist.png" alt="The start checklist of v0.15 with the three rows of the top bar above it" width="100%">
+
 This guide describes the **v0.14.0** web UI. The UI itself is in Chinese; the Chinese label of a
 control is given in italics where it helps you find it. Everything below can be tried without an API
 key: start the server with `ARENA_DEMO=1` (scripted bots) or run the UI mock (see

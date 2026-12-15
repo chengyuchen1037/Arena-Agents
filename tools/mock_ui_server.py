@@ -77,7 +77,7 @@ STATIC_DIR = ROOT / "static"
 PARTS_REAL = STATIC_DIR / "avatar" / "parts.json"
 PARTS_FIXTURE = ROOT / "tests" / "frontend" / "fixtures" / "parts.min.json"
 DEFAULT_PORT = 8731
-APP_VERSION = "v0.14.0-mock"
+APP_VERSION = "v0.15.0-mock"
 PACE = 1.0  # plot seconds -> game seconds at speed=1 (the whole script is about 60 s)
 MODERATOR = "moderator"
 ENGINE = "engine"
@@ -372,7 +372,7 @@ MOCK_DATA_DIR = "D:\\Arena-Agents\\data"
 MOCK_LEGACY_WORKSPACE = "C:\\Users\\you\\Arena-Agents\\Default"
 MOCK_PASSWORD = "Correct-Horse-9"  # opens every mock archive that holds API keys (a file name with "keys")
 MOCK_MAX_ARCHIVE_BYTES = 2 * 1024**3
-MOCK_APP_VERSION = "v0.14.0"
+MOCK_APP_VERSION = "v0.15.0"
 V1_ARCHIVE_WARNING = "这是 v0.13 的旧格式存档：名册里的 {n} 个座位会在导入时迁移成 bot（性格设定变成底层设定，记忆会整理成印象）。"
 ARCHIVE_FORMAT_VERSION = 2  # v0.14 (§13.9): the total archive is format 2 (the bots, the contract, the rules ...); a format 1 archive is still read
 MAX_PASSWORD_ATTEMPTS = 10
@@ -3827,6 +3827,21 @@ def create_app(*, speed: float = 1.0, seed: int = 7, budget_tokens: int | None =
         extra = ["deepseek-reasoner", "mock-new-model"] if "deepseek" in p["base_url"] else ["claude-sonnet-4-5-20250929", "claude-mock-unknown"]
         ids = existing + [i for i in extra if i not in existing]
         return {"models": [{"id": i, "suggested": match_price(p["base_url"], i)} for i in ids], "existing_models": existing}
+
+    @app.post("/api/providers/{provider_id}/test")
+    async def test_provider_model(provider_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """v0.15: the connectivity test of one model.  The Claude provider of the mock answers; a model whose id has "unknown" fails like
+        a real upstream does (the two answers the page has to show)."""
+        p = find_provider(provider_id)
+        model_id = str(body.get("model_id") or "").strip()
+        if not model_id:
+            raise HTTPException(status_code=422, detail="model_id is required")
+        if not any(m["id"] == model_id for m in p["models"]):
+            raise HTTPException(status_code=404, detail=f"Provider「{p['name']}」里没有模型「{model_id}」，请先添加。")
+        if "unknown" in model_id:
+            return {"ok": False, "elapsed_ms": 412, "status": 404, "error_type": "NotFoundError",
+                    "error": f"Error code: 404 - model: {model_id} (模拟)"}
+        return {"ok": True, "elapsed_ms": 836, "reply": "收到", "prompt_tokens": 21, "completion_tokens": 4}
 
     @app.get("/api/pricing/match")
     async def pricing_match(provider_id: str = "", model_id: str = "") -> dict[str, Any]:

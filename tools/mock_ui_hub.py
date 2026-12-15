@@ -279,7 +279,7 @@ class MockGames:
         files = {f"games/{session_id}/game.json": game_json, f"logs/{session_id}/trace-0001.jsonl": trace}
         manifest = {
             "format": "arenagame", "format_version": 1, "session_id": session_id, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "app_version": "v0.14.0-mock", "files": [{"path": p, "size": len(t.encode("utf-8")), "sha256": mb.sha256_text(t)} for p, t in files.items()],
+            "app_version": "v0.15.0-mock", "files": [{"path": p, "size": len(t.encode("utf-8")), "sha256": mb.sha256_text(t)} for p, t in files.items()],
         }
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

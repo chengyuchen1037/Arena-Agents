@@ -498,9 +498,10 @@ test("phone: secondary top-bar buttons move into the ⋯ menu (the real elements
   };
   const place = (home, ...ids) => ids.forEach((id) => home.appendChild(env.el(id)));
   // (v0.14, H27: the viewpoint label and the takeover bar both stay in the first row of the phone)
-  place(homes.left, "btn-open-settings-modal", "btn-theme", "viewpoint-bar", "takeover-bar");
+  // (v0.15: the help button is in the top bar; the Provider dialog has no button of its own - it is a tab of "模型设置")
+  place(homes.left, "btn-open-settings-modal", "btn-open-help", "btn-theme", "viewpoint-bar", "takeover-bar");
   place(homes.right, "btn-open-calllog", "usage-telemetry-pill", "btn-open-budget-modal", "btn-new", "btn-start", "btn-pause", "btn-resume", "btn-more");
-  place(homes.boardRight, "btn-open-history-modal", "btn-open-bindings-modal", "btn-open-provider-modal");
+  place(homes.boardRight, "btn-open-history-modal", "btn-open-bindings-modal");
   homes.status.appendChild(env.el("mod-chip"));
   env.run();
   await settle();
@@ -514,7 +515,7 @@ test("phone: secondary top-bar buttons move into the ⋯ menu (the real elements
   env.sandbox.innerHeight = 844;
   env.sandbox.dispatchEvent("resize");
   // (v0.13.1, G32: the error log's button moves too; its badge then shows on ⋯)
-  const inMenu = ["btn-open-settings-modal", "btn-theme", "btn-open-budget-modal", "btn-open-calllog", "btn-new", "btn-open-history-modal", "btn-open-bindings-modal", "btn-open-provider-modal"];
+  const inMenu = ["btn-open-settings-modal", "btn-theme", "btn-open-budget-modal", "btn-open-calllog", "btn-new", "btn-open-history-modal", "btn-open-bindings-modal", "btn-open-help"];
   for (const id of inMenu) assert.equal(env.el(id).parentNode, menu, `${id} is in the menu`);
   assert.equal(menu.children.length, inMenu.length);
   assert.equal(env.el("takeover-bar").parentNode, homes.left, "the takeover bar stays in the first row of the phone (F3)");
@@ -546,9 +547,9 @@ test("phone: secondary top-bar buttons move into the ⋯ menu (the real elements
   env.sandbox.innerHeight = 900;
   env.sandbox.dispatchEvent("resize");
   assert.equal(menu.children.length, 0);
-  for (const id of ["btn-open-settings-modal", "btn-theme", "viewpoint-bar", "takeover-bar"]) assert.equal(env.el(id).parentNode, homes.left, id);
+  for (const id of ["btn-open-settings-modal", "btn-open-help", "btn-theme", "viewpoint-bar", "takeover-bar"]) assert.equal(env.el(id).parentNode, homes.left, id);
   for (const id of ["usage-telemetry-pill", "btn-open-budget-modal", "btn-new"]) assert.equal(env.el(id).parentNode, homes.right, id);
-  for (const id of ["btn-open-history-modal", "btn-open-bindings-modal", "btn-open-provider-modal"]) assert.equal(env.el(id).parentNode, homes.boardRight, id);
+  for (const id of ["btn-open-history-modal", "btn-open-bindings-modal"]) assert.equal(env.el(id).parentNode, homes.boardRight, id);
   assert.equal(env.el("more-menu").hidden, true);
 });
 

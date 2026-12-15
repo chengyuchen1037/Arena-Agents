@@ -95,6 +95,7 @@ def all_text(*responses) -> str:
         ("patch", "/api/providers/x", {"name": "n"}),
         ("delete", "/api/providers/x", None),
         ("post", "/api/providers/x/discover-models", None),
+        ("post", "/api/providers/x/test", {"model_id": "m1"}),
         ("post", "/api/providers/endpoint-preview", {"protocol": "openai_chat", "base_url": "https://api.example.com"}),
         ("post", "/api/providers/x/models", {"model_id": "m", "input_price_per_m": 1, "output_price_per_m": 1}),
         ("get", "/api/settings/bindings", None),
@@ -118,6 +119,7 @@ def test_every_new_endpoint_requires_the_token_when_configured(client, monkeypat
         ("patch", "/api/providers/x", {"name": "n"}),
         ("delete", "/api/providers/x", None),
         ("post", "/api/providers/x/discover-models", None),
+        ("post", "/api/providers/x/test", {"model_id": "m1"}),
         ("post", "/api/providers/x/models", {"model_id": "m", "input_price_per_m": 1, "output_price_per_m": 1}),
         ("patch", "/api/providers/x/models", {"model_id": "m", "input_price_per_m": 1}),
         ("delete", "/api/providers/x/models", {"model_id": "m"}),
@@ -461,6 +463,60 @@ def test_delete_provider_referenced_by_session_or_defaults_is_409(client, env):
         assert response.status_code == 409
         assert "绑定" in detail(response)
         assert provider.id in env.providers.providers
+
+
+# ------------------------------------------------------ connectivity test (v0.15)
+def _patch_model_test(monkeypatch, result=None, error=None):
+    import app.api.providers as provider_api
+    from types import SimpleNamespace
+
+    calls = []
+
+    async def fake(provider_id, model_id):
+        calls.append((provider_id, model_id))
+        if error is not None:
+            raise error
+        return result or SimpleNamespace(content="收到", prompt_tokens=7, cache_read_tokens=0, cache_write_tokens=0, completion_tokens=3)
+
+    monkeypatch.setattr(provider_api, "run_model_test", fake)
+    return calls
+
+
+def test_model_test_reports_a_model_that_answers(client, env, monkeypatch):
+    provider = env.providers.seed(models=("m1",))
+    calls = _patch_model_test(monkeypatch)
+    response = client.post(f"/api/providers/{provider.id}/test", json={"model_id": "m1"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert (body["reply"], body["prompt_tokens"], body["completion_tokens"]) == ("收到", 7, 3)
+    assert isinstance(body["elapsed_ms"], int)
+    assert calls == [(provider.id, "m1")]
+
+
+def test_model_test_reports_the_upstream_error_without_the_key(client, env, monkeypatch):
+    provider = env.providers.seed(models=("m1",))
+
+    class Upstream(Exception):
+        status_code = 400
+
+    _patch_model_test(monkeypatch, error=Upstream(f"Error code: 400 - `temperature` is deprecated for this model. key={SECRET_KEY}"))
+    response = client.post(f"/api/providers/{provider.id}/test", json={"model_id": "m1"})
+    assert response.status_code == 200  # the test ran; its result is the failure
+    body = response.json()
+    assert body["ok"] is False
+    assert (body["status"], body["error_type"]) == (400, "Upstream")
+    assert "temperature" in body["error"]
+    assert SECRET_KEY not in response.text
+
+
+def test_model_test_needs_a_known_provider_and_model(client, env, monkeypatch):
+    provider = env.providers.seed(models=("m1",))
+    calls = _patch_model_test(monkeypatch)
+    assert client.post("/api/providers/nope/test", json={"model_id": "m1"}).status_code == 404
+    assert client.post(f"/api/providers/{provider.id}/test", json={"model_id": "other"}).status_code == 404
+    assert client.post(f"/api/providers/{provider.id}/test", json={}).status_code == 422
+    assert calls == []
 
 
 # ------------------------------------------------------ model discovery

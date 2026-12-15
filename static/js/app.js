@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Arena-Agents v0.14.0 Frontend Controller
+   Arena-Agents v0.15.0 Frontend Controller
    (async agents · SSE v2 · player cards with pixel avatars · request cards · responsive)
 
    Pure logic lives in
@@ -62,6 +62,7 @@
   let composerUI = null; // v0.13 input box, abilities, request answers of the played seat (composer.js)
   let marksUI = null; // v0.13.1 colour marks on the players: dots, palette, localStorage (marks.js)
   let thoughtsUI = null; // v0.13.1 the thinking record window of an agent (thoughts.js)
+  let guideUI = null; // v0.15 the list of what is missing before a game starts, the tabs of "模型设置", the tour, the glossary (guide.js)
   let calllogUI = null; // v0.13.1 the error log window + the unread badge of the top bar (calllog.js)
   let platformCtl = null; // platform.js controller
 
@@ -805,6 +806,9 @@
     if (!TABS.some((t) => t.id === tab)) return;
     state.phoneTab = tab;
     if (elMain && elMain.setAttribute) elMain.setAttribute("data-phone-tab", tab);
+    // (v0.15: the bar of the board is a row of the top bar; a phone shows it in the 玩家 tab only, so the top bar is told the tab too)
+    const topbar = $("topbar");
+    if (topbar && topbar.setAttribute) topbar.setAttribute("data-phone-tab", tab);
     state.lastTabbarHtml = null;
     renderTabbar();
     if (tab === "feed") {
@@ -1065,7 +1069,9 @@
     state.feed = { key, rows: rows.map((r) => ({ key: r.key, html: r.html })) };
     tickCountdowns();
 
-    if (state.autoScroll) {
+    // (v0.15: before the start the feed holds the list of what is missing - it is read from its top, so nothing follows the bottom then)
+    const prep = $("prep-panel");
+    if (state.autoScroll && !(prep && prep.hidden === false && prep.innerHTML)) {
       elFeedList.scrollTop = elFeedList.scrollHeight;
       state.autoScrollTop = elFeedList.scrollTop; // the (clamped) position we scrolled to
     }
@@ -1146,6 +1152,12 @@
         renderNow(d, f);
       } catch (e) {
         console.error("Render failed", e);
+      }
+      // v0.15: the list of what is missing before the start follows every change of the page (it repaints only when its content changed)
+      try {
+        if (guideUI) guideUI.render();
+      } catch (e) {
+        console.error("Guide render failed", e);
       }
     };
     renderQueue.run = run;
@@ -1315,6 +1327,7 @@
     // providers, bindings, the notice bar and the archive import concern the LIVE game (during a replay, `next` is the
     // replayed one); the roster shows what is on screen
     if (providerUI) providerUI.onSession(liveSession());
+    if (guideUI) guideUI.onSession();
     if (archiveUI) archiveUI.onSession(liveSession());
     if (calllogUI) calllogUI.onSession(liveSession()); // v0.13.1: the error log is the live game's, also while a replay is on screen
     if (botsUI) botsUI.onSession(next);
@@ -1440,6 +1453,7 @@
     if (endReviewUI) endReviewUI.onSession(state.session); // v0.14: the game became finished? (cheap: it is asked after every event)
     if (PROVIDER_RELEVANT.has(payload.type)) {
       if (providerUI) providerUI.onSession(state.session);
+      if (guideUI) guideUI.onSession();
       if (archiveUI) archiveUI.onSession(state.session);
       if (settingsUI) settingsUI.onSession();
     }
@@ -1668,8 +1682,8 @@
     { id: "btn-open-calllog", slot: "menu" },
     { id: "btn-new", slot: "menu" },
     { id: "btn-open-history-modal", slot: "menu" },
-    { id: "btn-open-bindings-modal", slot: "menu" },
-    { id: "btn-open-provider-modal", slot: "menu" },
+    { id: "btn-open-bindings-modal", slot: "menu" }, // (v0.15: "模型设置" - the Provider dialog is a tab of it and has no button of its own)
+    { id: "btn-open-help", slot: "menu" },
     { id: "usage-telemetry-pill", slot: "status" },
   ];
   let relocated = false;
@@ -2018,6 +2032,26 @@
       showToast,
       windows: windowStack,
       getSession: () => liveSession(),
+    });
+  }
+
+  // v0.15: what is missing before "开始" works (in the feed, while the game has not started), the two tabs of "模型设置", the tour and the glossary
+  if (window.ArenaGuideUI) {
+    guideUI = window.ArenaGuideUI.create({
+      View,
+      showToast,
+      getSession: () => liveSession(),
+      isReplaying: () => Boolean(state.replay),
+      getProviders: () => (providerUI ? providerUI.getProviders() : []),
+      openProviders: () => (providerUI && providerUI.openProviders ? providerUI.openProviders() : undefined),
+      openBindings: () => (providerUI ? providerUI.openBindings() : undefined),
+      closeProviders: () => (providerUI && providerUI.closeProviders ? providerUI.closeProviders() : undefined),
+      closeBindings: () => (providerUI && providerUI.closeBindings ? providerUI.closeBindings() : undefined),
+      focusBot: (botId, fix) => (botsUI && typeof botsUI.focus === "function" ? botsUI.focus(botId, fix) : false),
+      initAll: () => (botsUI && typeof botsUI.initAll === "function" ? botsUI.initAll() : undefined),
+      start: () => {
+        if (elBtnStart && !elBtnStart.disabled && typeof elBtnStart.click === "function") elBtnStart.click();
+      },
     });
   }
 

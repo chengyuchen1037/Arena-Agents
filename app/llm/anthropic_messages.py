@@ -12,7 +12,10 @@ from app.llm.common import (
     StreamProgress,
     UpstreamStreamError,
     anthropic_usage_parts,
+    error_text,
     estimate_completion_tokens,
+    is_status_error,
+    status_code_of,
 )
 from app.llm.messages import (
     call_parts,
@@ -33,7 +36,11 @@ except ImportError:  # pragma: no cover
 logger = logging.getLogger(__name__)
 
 DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
-#: Thinking budget (tokens) per reasoning depth.
+#: Reasoning depths the Messages API takes as ``output_config.effort`` (adaptive thinking).
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_EFFORT = "high"
+#: Legacy thinking budget (tokens) per reasoning depth: only for an upstream that rejects adaptive thinking
+#: (an older model, or a gateway that speaks the older Messages API).
 THINKING_BUDGETS = {"low": 1024, "medium": 2048, "high": 4096, "xhigh": 8192}
 #: Head-room kept for the visible answer on top of the thinking budget.
 ANSWER_HEADROOM = 1024
@@ -52,7 +59,11 @@ def normalize_base_url(base_url: str) -> str:
 
 
 def thinking_budget(depth: str) -> int:
-    return THINKING_BUDGETS.get(depth, THINKING_BUDGETS["high"])
+    return THINKING_BUDGETS.get(depth, THINKING_BUDGETS["xhigh" if depth == "max" else "high"])
+
+
+def effort_of(depth: str) -> str:
+    return depth if depth in EFFORT_LEVELS else DEFAULT_EFFORT
 
 
 def _push(out: list[dict[str, Any]], role: str, blocks: list[dict[str, Any]]) -> None:
@@ -93,10 +104,18 @@ def strip_thinking_blocks(messages: list[dict[str, Any]]) -> None:
     messages[:] = [m for m in messages if m["content"]]
 
 
+def _has_thinking_blocks(messages: list[dict[str, Any]]) -> bool:
+    return any(
+        b.get("type") in _THINKING_TYPES for m in messages if m["role"] == "assistant" for b in m["content"]
+    )
+
+
 class AnthropicMessagesAdapter(ProtocolAdapter):
     protocol = "anthropic_messages"
     optional_params = ("thinking",)
     rejection_markers = ("thinking", "budget_tokens")
+    #: What a 400 of an upstream that does not know adaptive thinking / effort talks about.
+    adaptive_rejection_markers = ("adaptive", "output_config", "effort", "display", "thinking")
 
     def create_client(self, target: Target, timeout: float) -> Any:
         if AsyncAnthropic is None:
@@ -183,16 +202,9 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
         max_tokens: int,
         temperature: float | None,
     ) -> dict[str, Any]:
+        # Thinking blocks are handed back exactly as they came (the API drops what a model cannot read): the
+        # current models check that the history before a block is unchanged, so nothing is stripped here.
         system, converted = self.convert_messages(target, messages, with_thinking=True)
-        thinking_on = bool(target.thinking_enabled and target.reasoning_depth)
-        if thinking_on and not thinking_resumable(converted):
-            # e.g. the turn was started by another provider: there is no signed thinking
-            # block to hand back, so thinking cannot be continued for this request.
-            thinking_on = False
-        if not thinking_on:
-            strip_thinking_blocks(converted)
-            if not converted or converted[0]["role"] != "user":
-                converted.insert(0, {"role": "user", "content": [{"type": "text", "text": "（对局继续）"}]})
 
         request: dict[str, Any] = {
             "model": target.model_id,
@@ -205,13 +217,12 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
         if tools:
             request["tools"] = [self._tool(t) for t in tools]
             request["tool_choice"] = {"type": "auto"}
-        if thinking_on:
-            budget = thinking_budget(target.reasoning_depth)
-            request["thinking"] = {"type": "enabled", "budget_tokens": budget}
-            # max_tokens must exceed the thinking budget (and leave room for the answer)
-            request["max_tokens"] = max(request["max_tokens"], budget + ANSWER_HEADROOM)
-        elif temperature is not None:
-            request["temperature"] = min(1.0, max(0.0, float(temperature)))
+        if target.thinking_enabled and target.reasoning_depth:
+            # Adaptive thinking: the depth is an effort level, and the summary of the reasoning is asked for
+            # (the default of the current models is to return thinking blocks with no text).
+            request["thinking"] = {"type": "adaptive", "display": "summarized"}
+            request["output_config"] = {"effort": effort_of(target.reasoning_depth)}
+        # ``temperature`` is never sent: the current models reject it, and the older ones do not need it.
         add_cache_breakpoints(request)
         return request
 
@@ -224,17 +235,48 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
         return spec
 
     def downgrade(self, exc: BaseException, request: dict[str, Any]) -> bool:
-        changed = super().downgrade(exc, request)
-        if not changed and _rejects_cache_control(exc) and strip_cache_control(request):
+        """Adapt ``request`` to an upstream that rejected it with a 400/422; True if it changed.
+
+        * a thinking block the upstream no longer accepts (its history changed): the blocks are removed once;
+        * adaptive thinking / effort unknown to the upstream: the older ``budget_tokens`` form;
+        * that form rejected too: no thinking parameter at all;
+        * ``cache_control`` unknown: no prompt-cache breakpoints.
+        """
+        if not is_status_error(exc) or status_code_of(exc) not in (400, 422):
+            return False
+        text = error_text(exc)
+        thinking = request.get("thinking")
+        mode = thinking.get("type") if isinstance(thinking, dict) else ""
+        if "signature" in text and _has_thinking_blocks(request["messages"]):
+            logger.warning("Upstream rejected a replayed thinking block; retrying without thinking blocks.")
+            self._drop_thinking_blocks(request)
+            return True
+        if mode == "adaptive" and any(marker in text for marker in self.adaptive_rejection_markers):
+            logger.warning("Upstream rejected adaptive thinking; retrying with a thinking budget.")
+            effort = str((request.pop("output_config", None) or {}).get("effort") or DEFAULT_EFFORT)
+            if thinking_resumable(request["messages"]):
+                budget = thinking_budget(effort)
+                request["thinking"] = {"type": "enabled", "budget_tokens": budget}
+                # max_tokens must exceed the thinking budget (and leave room for the answer)
+                request["max_tokens"] = max(int(request["max_tokens"]), budget + ANSWER_HEADROOM)
+            else:
+                # a tool-use turn of the current loop has no signed thinking: the older form cannot continue it
+                request.pop("thinking", None)
+                self._drop_thinking_blocks(request)
+            return True
+        if mode == "enabled" and super().downgrade(exc, request):
+            self._drop_thinking_blocks(request)
+            return True
+        if _rejects_cache_control(exc) and strip_cache_control(request):
             logger.warning("Upstream rejected cache_control; retrying without prompt-cache breakpoints.")
             return True  # thinking blocks are untouched: only the cache markers were removed
-        if changed:
-            strip_thinking_blocks(request["messages"])
-            if not request["messages"] or request["messages"][0]["role"] != "user":
-                request["messages"].insert(
-                    0, {"role": "user", "content": [{"type": "text", "text": "（对局继续）"}]}
-                )
-        return changed
+        return False
+
+    @staticmethod
+    def _drop_thinking_blocks(request: dict[str, Any]) -> None:
+        strip_thinking_blocks(request["messages"])
+        if not request["messages"] or request["messages"][0]["role"] != "user":
+            request["messages"].insert(0, {"role": "user", "content": [{"type": "text", "text": "（对局继续）"}]})
 
     # ---------------------------------------------------------------- streaming
     async def consume(
@@ -254,6 +296,7 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
         cache_write_tokens = 0
         output_tokens = 0
         stop_reason = ""
+        refusal_category = ""
 
         def mark() -> None:
             if progress is not None:
@@ -336,6 +379,8 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
                 reason = getattr(delta, "stop_reason", None)
                 if reason:
                     stop_reason = str(reason)
+                    details = getattr(delta, "stop_details", None)
+                    refusal_category = str(getattr(details, "category", "") or "")
                 usage = getattr(event, "usage", None)
                 out = int(getattr(usage, "output_tokens", 0) or 0)
                 if out:
@@ -352,6 +397,12 @@ class AnthropicMessagesAdapter(ProtocolAdapter):
                     retryable=err_type in _RETRYABLE_ERROR_TYPES,
                 )
 
+        if stop_reason == "refusal":
+            # The model declined (a safety classifier): there is no usable answer, and a repeat gives the same.
+            raise UpstreamStreamError(
+                f"模型拒绝了这次请求（refusal{'：' + refusal_category if refusal_category else ''}）",
+                retryable=False,
+            )
         for idx, parts in arg_parts.items():
             calls[idx].arguments_json = "".join(parts)
         thought, content, _ = acc.final()

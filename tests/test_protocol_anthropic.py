@@ -1,4 +1,4 @@
-"""Anthropic Messages adapter: request shape, thinking budget and streaming (SDK mocked)."""
+"""Anthropic Messages adapter: request shape, adaptive thinking (and its older fallback) and streaming (SDK mocked)."""
 
 from __future__ import annotations
 
@@ -111,32 +111,24 @@ class AnthropicRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request["max_tokens"], 9000)
         self.assertEqual(factory.instances[0].init_kwargs["max_retries"], 0)
 
-    async def test_thinking_budget_maps_depth(self) -> None:
-        self.assertEqual(THINKING_BUDGETS, {"low": 1024, "medium": 2048, "high": 4096, "xhigh": 8192})
-        for depth, budget in THINKING_BUDGETS.items():
+    async def test_depth_is_sent_as_effort_with_adaptive_thinking(self) -> None:
+        for depth in ("low", "medium", "high", "xhigh"):
             with self.subTest(depth=depth):
                 request, _ = await self._call(depth=depth, max_tokens_override=20000)
-                self.assertEqual(request["thinking"], {"type": "enabled", "budget_tokens": budget})
-                self.assertNotIn("temperature", request)  # must be left at 1 with thinking
+                self.assertEqual(request["thinking"], {"type": "adaptive", "display": "summarized"})
+                self.assertEqual(request["output_config"], {"effort": depth})
+                self.assertEqual(request["max_tokens"], 20000)
+                self.assertNotIn("temperature", request)  # the current models reject it
 
-    async def test_max_tokens_always_exceeds_the_budget(self) -> None:
-        for depth, budget in THINKING_BUDGETS.items():
-            for asked in (256, 1024, budget, budget + 1, 8192, 100000):
-                with self.subTest(depth=depth, asked=asked):
-                    request, _ = await self._call(depth=depth, max_tokens_override=asked)
-                    self.assertGreater(request["max_tokens"], budget)
-                    self.assertGreaterEqual(request["max_tokens"], min(asked, request["max_tokens"]))
-        request, _ = await self._call(depth="low", max_tokens_override=100000)
-        self.assertEqual(request["max_tokens"], 100000)  # a large ask is not reduced
-
-    async def test_thinking_disabled_uses_temperature_and_no_thinking(self) -> None:
+    async def test_thinking_disabled_sends_no_thinking_and_no_temperature(self) -> None:
         llm, factory = _client(thinking={"enabled": False}, temperature=0.4)
         factory.script[:] = [_empty_stream()]
         with patch(ANTHROPIC_SDK, new=factory):
             await llm.chat_stream([{"role": "user", "content": "hi"}], binding=make_binding())
         request = factory.instances[0].calls[0]
         self.assertNotIn("thinking", request)
-        self.assertEqual(request["temperature"], 0.4)
+        self.assertNotIn("output_config", request)
+        self.assertNotIn("temperature", request)
 
     async def test_base_url_is_normalised_for_the_sdk(self) -> None:
         for given, expected in (
@@ -149,8 +141,9 @@ class AnthropicRequestTests(unittest.IsolatedAsyncioTestCase):
         _, factory = await self._call(base_url="https://gw.example/v1")
         self.assertEqual(factory.instances[0].init_kwargs["base_url"], "https://gw.example")
 
-    async def test_thinking_is_turned_off_when_a_tool_loop_has_no_signed_thinking(self) -> None:
-        # The tool-using turn was produced by another provider: nothing to hand back.
+    async def test_a_tool_loop_without_signed_thinking_keeps_adaptive_thinking_and_sends_no_temperature(self) -> None:
+        # The tool-using turn carries no thinking block (another provider wrote it, or the model did not think):
+        # adaptive thinking does not need one.  (This was the request that failed with "temperature is deprecated".)
         messages = [
             {"role": "user", "content": "go"},
             {
@@ -162,7 +155,8 @@ class AnthropicRequestTests(unittest.IsolatedAsyncioTestCase):
             {"role": "tool", "tool_call_id": "c1", "content": "ok"},
         ]
         request, _ = await self._call(messages=messages)
-        self.assertNotIn("thinking", request)
+        self.assertEqual(request["thinking"]["type"], "adaptive")
+        self.assertNotIn("temperature", request)
         self.assertNotIn("_provider_private", repr(request))
 
     async def test_signed_thinking_is_replayed_and_keeps_thinking_on(self) -> None:
@@ -197,21 +191,71 @@ class AnthropicRequestTests(unittest.IsolatedAsyncioTestCase):
         request, _ = await self._call(messages=messages)
         self.assertIn("thinking", request)
 
-    async def test_rejected_thinking_is_downgraded_without_losing_the_request(self) -> None:
+    @staticmethod
+    def _bad_request(msg: str) -> BadRequestError:
+        return BadRequestError(msg, response=httpx.Response(400, request=make_request()), body={"error": {"message": msg}})
+
+    async def test_an_upstream_without_adaptive_thinking_gets_the_budget_form_then_no_thinking(self) -> None:
+        self.assertEqual(THINKING_BUDGETS, {"low": 1024, "medium": 2048, "high": 4096, "xhigh": 8192})
+        for depth, budget in THINKING_BUDGETS.items():
+            with self.subTest(depth=depth):
+                llm, factory = _client()
+                factory.script[:] = [
+                    self._bad_request("thinking.type: adaptive is not supported for this model"),
+                    self._bad_request("thinking.budget_tokens: not supported for this model"),
+                    _empty_stream(),
+                ]
+                with patch(ANTHROPIC_SDK, new=factory):
+                    await llm.chat_stream(
+                        [{"role": "user", "content": "hi"}], binding=make_binding(depth=depth), max_tokens_override=256
+                    )
+                first, second, third = factory.instances[0].calls
+                self.assertEqual(first["thinking"]["type"], "adaptive")
+                self.assertEqual(second["thinking"], {"type": "enabled", "budget_tokens": budget})
+                self.assertNotIn("output_config", second)
+                self.assertGreater(second["max_tokens"], budget)
+                self.assertNotIn("thinking", third)
+                self.assertNotIn("temperature", third)
+                self.assertEqual(third["messages"][0]["role"], "user")
+
+    async def test_a_rejected_thinking_block_is_removed_once_and_adaptive_thinking_stays(self) -> None:
+        blocks = [{"type": "thinking", "thinking": "hm", "signature": "SIG"}]
+        messages = [
+            {"role": "user", "content": "go"},
+            {
+                "role": "assistant",
+                "content": "x",
+                "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "speak", "arguments": "{}"}}],
+                "_provider_private": {
+                    "provider_id": "prov1", "protocol": "anthropic_messages", "model_id": "model-a", "blocks": blocks,
+                },
+            },
+            {"role": "tool", "tool_call_id": "c1", "content": "ok"},
+        ]
         llm, factory = _client()
-        msg = "thinking.budget_tokens: not supported for this model"
-        err = BadRequestError(msg, response=httpx.Response(400, request=make_request()), body={"error": {"message": msg}})
-        factory.script[:] = [err, _empty_stream()]
+        msg = "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."
+        factory.script[:] = [self._bad_request(msg), _empty_stream()]
         with patch(ANTHROPIC_SDK, new=factory):
-            await llm.chat_stream([{"role": "user", "content": "hi"}], binding=make_binding())
+            await llm.chat_stream(messages, tools=TOOLS, binding=make_binding())
         first, second = factory.instances[0].calls
-        self.assertIn("thinking", first)
-        self.assertNotIn("thinking", second)
-        self.assertEqual(second["messages"][0]["role"], "user")
+        self.assertEqual(second["thinking"]["type"], "adaptive")
+        self.assertNotIn("'thinking', 'thinking'", repr(second["messages"]))
+        self.assertEqual([b["type"] for b in second["messages"][1]["content"]], ["text", "tool_use"])
+
+    async def test_a_refusal_is_an_error_that_is_not_repeated(self) -> None:
+        llm, factory = _client()
+        refused = [ev("message_delta", delta=ns(stop_reason="refusal", stop_details=ns(category="cyber")), usage=None)]
+        factory.script[:] = [refused, _empty_stream()]
+        with patch(ANTHROPIC_SDK, new=factory), patch("app.llm.common.asyncio.sleep", new=AsyncMock()):
+            with self.assertRaises(UpstreamStreamError) as raised:
+                await llm.chat_stream([{"role": "user", "content": "hi"}], binding=make_binding())
+        self.assertIn("refusal", str(raised.exception))
+        self.assertIn("cyber", str(raised.exception))
+        self.assertEqual(len(factory.instances[0].calls), 1)
 
     async def test_adapter_downgrade_ignores_unrelated_errors(self) -> None:
         adapter = AnthropicMessagesAdapter()
-        request = {"thinking": {"type": "enabled"}, "messages": [{"role": "user", "content": [{"type": "text", "text": "x"}]}]}
+        request = {"thinking": {"type": "adaptive"}, "messages": [{"role": "user", "content": [{"type": "text", "text": "x"}]}]}
         err = BadRequestError(
             "messages: roles must alternate", response=httpx.Response(400, request=make_request()), body=None
         )

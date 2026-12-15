@@ -1,5 +1,7 @@
 # 用真实模型跑：冒烟脚本与默认 bot 库初始化
 
+<sub>[← 项目主页](../README.md) · [文档索引](README.md) · [架构](architecture.md) · [Bot](bots.md) · [模型](providers.md) · [存储](storage.md) · [存档](archive.md) · [界面](ui-guide.md)</sub>
+
 离线测试（pytest）从不调用模型：所有模型调用都换成了假模型或演示机器人。有两件事只有真实模型才看得出来，仓库为它们各留了一个脚本：
 
 | 脚本 | 做什么 | 什么时候跑 |

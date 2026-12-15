@@ -1,5 +1,7 @@
 # Bot：名字、头像和四层记忆（v0.14）
 
+<sub>[← 项目主页](../README.md) · [文档索引](README.md) · [架构](architecture.md) · [Bot](bots.md) · [模型](providers.md) · [存储](storage.md) · [存档](archive.md) · [界面](ui-guide.md)</sub>
+
 > 决策见 [v0.14 方案](v0.14-plan.md)（H1–H59）；接口与载荷见 [实现契约](v0.12-contracts.md) §13（**代码是权威**）；数据目录与存档里的 bot 见 [storage.md](storage.md)、[archive.md](archive.md)。本页讲**怎么用、怎么改、怎么写一个新的**；每个数字（字数上限、秒数）都来自 `app/bots/types.py`。
 
 v0.14 之前，一个玩家就是一个座位：名字、性格和记忆挂在 `N1`–`N12` 上，整局所有座位共用一套提示词。v0.14 里**玩家是 bot**：
