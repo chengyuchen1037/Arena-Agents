@@ -1,6 +1,8 @@
 # Architecture
 
-> **版本：v0.14.0（Actor + Worker 的架构沿用 v0.12.1；v0.14 把玩家换成 bot，见下面的 Bot = Brain + 记忆）。** 本页是总览；图由 [`tools/make_diagrams.py`](../tools/make_diagrams.py) 生成（SVG，中英文各一份，改了文字就重新生成，见文末）。
+<sub>[← 项目主页](../README.md) · [文档索引](README.md) · [架构](architecture.md) · [Bot](bots.md) · [模型](providers.md) · [存储](storage.md) · [存档](archive.md) · [界面](ui-guide.md)</sub>
+
+> **版本：v0.15.0（v0.15 只改界面和 Anthropic 协议适配，架构同 v0.14.0；Actor + Worker 的架构沿用 v0.12.1；v0.14 把玩家换成 bot，见下面的 Bot = Brain + 记忆）。** 本页是总览；图由 [`tools/make_diagrams.py`](../tools/make_diagrams.py) 生成（SVG，中英文各一份，改了文字就重新生成，见文末）。
 > 要查字段、拒绝码、事件目录和各项默认值，看 [实现契约](v0.12-contracts.md)（v0.13 增补在 §11，v0.13.1 在 §12，v0.14 在 §13）；决策记录在 [v0.14 方案](v0.14-plan.md)（H1–H59）、[v0.13.1 方案](v0.13.1-plan.md)（G1–G45）、[v0.13 方案](v0.13-plan.md)（F1–F38）、[v0.12.1 方案](v0.12.1-plan.md)（E1–E26）和 [v0.12 方案](v0.12-async-agents-plan.md)（D1–D25，其中一部分已被 v0.12.1 取代）。English: [architecture.en.md](architecture.en.md)。玩家 bot 的用法（底层设定、四层记忆、初始化与复盘）见 [bots.md](bots.md)，本页的 [Bot = Brain + 记忆](#bot--brain--记忆v014) 一节讲它在架构里的位置。
 
 Arena-Agents 把一局游戏里的**每一个角色（所有玩家和主持人）**都做成异步 agent：**前台 Actor + 后台 Worker**。引擎只提供与游戏无关的“物理层”（频道、发言权、请求、账本），规则写在剧本里，由 LLM 主持人驱动整局流程。

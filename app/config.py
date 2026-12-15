@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-APP_VERSION = "0.14.0"
+APP_VERSION = "0.15.0"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 

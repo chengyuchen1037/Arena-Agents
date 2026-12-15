@@ -1,5 +1,25 @@
 # Release Notes
 
+## 0.15.0
+
+0.15.0 changes the layout of the page and adds guidance for a first-time user; the engine and the bots are as they were in
+0.14.0 (the contract is still `v0.14.0`: no bot has to be initialized again). Plan and decisions (J1–J13):
+[docs/v0.15-plan.md](docs/v0.15-plan.md).
+
+- **Anthropic protocol**: thinking is sent as `{"type": "adaptive", "display": "summarized"}` with `output_config.effort`;
+  `temperature` and `budget_tokens` are no longer sent (the current models answer them with a 400, which made every
+  initialization fail); thinking blocks of the history are passed back unchanged; an upstream that does not know the
+  adaptive form gets the budget form, then no thinking; `stop_reason: "refusal"` is an error that is not repeated.
+- **One entry "⚙ 模型设置"**: the Provider dialog and the bindings dialog are two tabs of one window ("① 接入模型（Provider）",
+  "② 模型绑定"); the separate "Provider" button is gone.
+- **The buttons of the players' bar are in the top bar** (全局初始化, 名册, 复盘全部, 历史对局, 模型设置): folding the board
+  no longer hides them.
+- **"开局准备"**: before a game starts the feed shows what is missing (provider, bindings, persona, initialization), who it
+  is about, and a button that leads to the fix; the reason of a failed initialization is said in place.
+- **"? 帮助"** in the top bar: the order of a first use, a glossary (also behind every "?" of the page), a tour of the page.
+- **"测试连接"** for every model of a Provider (`POST /api/providers/{provider_id}/test`): the model's answer or the
+  upstream's own error, the key redacted.
+
 ## 0.14.0
 
 0.14.0 replaces the *seat roster with a persona and a diary* by **bots**: a player is a bot with a name, an avatar and a

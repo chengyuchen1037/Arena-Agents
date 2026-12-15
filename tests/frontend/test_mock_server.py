@@ -613,7 +613,7 @@ def test_http_state_pages_and_static_files() -> None:
     app, c = _client()
     with c as client:
         state = client.get("/api/state").json()
-        assert state["app_version"].startswith("v0.14.0")
+        assert state["app_version"].startswith("v0.15.0")
         assert mock.validate_session(state["session"]) == []
         assert state["session"]["status"] == "idle"
         assert [p["id"] for p in state["session"]["participants"]] == IDS
@@ -621,7 +621,7 @@ def test_http_state_pages_and_static_files() -> None:
         assert state["session"]["memory_enabled"] is True
         assert "workspace" not in state, "v0.13: there is no workspace any more"
         assert state["legacy_data"] == {"found": False, "dismissed": False}
-        assert client.get("/api/health").json()["version"].startswith("v0.14.0")
+        assert client.get("/api/health").json()["version"].startswith("v0.15.0")
 
         index = client.get("/")
         assert index.status_code == 200 and 'data-platform' in index.text

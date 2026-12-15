@@ -1,5 +1,13 @@
 # Providers and Models
 
+<sub>[← Project home](../README.en.md) · [Documentation index](README.md) · [Architecture](architecture.en.md) · [Bots](bots.md) · [Providers](providers.md) · [Storage](storage.md) · [Archives](archive.md) · [UI guide](ui-guide.md)</sub>
+
+> **v0.15.** Providers are reached through **⚙ 模型设置** in the top bar: the window has two tabs, *① 接入模型（Provider）* (this page) and
+> *② 模型绑定*. Every model of a Provider has a **测试连接** button: it sends one short message to that model and shows the answer or the
+> upstream's own error in place, with the key redacted (`POST /api/providers/{provider_id}/test`, loopback clients only, no retry, 45 s).
+>
+> <img src="images/v015-model-settings.png" alt="The model settings window of v0.15: the two tabs and the connection test beside each model" width="100%">
+
 Each Provider is a saved API connection. Model bindings reference Providers by ID; the API key is
 encrypted at rest and never returned to the browser.
 

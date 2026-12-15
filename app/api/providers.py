@@ -130,6 +130,10 @@ class ModelDeleteRequest(BaseModel):
     model_id: str
 
 
+class ModelTestRequest(BaseModel):
+    model_id: str = Field(min_length=1, max_length=300)
+
+
 class BindingsUpdateRequest(BaseModel):
     bindings: dict[str, ModelBinding]
 
@@ -539,6 +543,76 @@ async def discover_provider_models(provider_id: str) -> dict[str, Any]:
         entry = store.match(provider, name)
         suggested[name] = entry.suggestion() if entry is not None else None
     return {"models": names, "existing_models": [m for m in names if m in existing], "suggested": suggested}
+
+
+# --------------------------------------------------------------------------
+# Connectivity test (v0.15): one tiny real request, so a wrong key / URL / model shows up here and not in a game
+# --------------------------------------------------------------------------
+#: The whole test (connect, think, answer) may take this long.
+MODEL_TEST_TIMEOUT_SECONDS = 45.0
+#: Room for a short answer; a reasoning model counts its thinking against it.
+MODEL_TEST_MAX_TOKENS = 1024
+_MODEL_TEST_MESSAGES = [{"role": "user", "content": "这是一次连通性测试，请只回复两个字：收到"}]
+
+
+async def run_model_test(provider_id: str, model_id: str) -> Any:
+    """One request to ``model_id`` of the provider, without retries (monkeypatched in the tests)."""
+    from app.engine.llm import LLMClient
+
+    client = LLMClient(dict(getattr(orchestrator, "cfg", None) or {}))
+    client.retry_max_attempts = 1  # a failure is the answer of this test: it is not repeated
+    binding = ModelBinding(provider_id=provider_id, model_id=model_id, reasoning_depth="low")
+    try:
+        return await client.chat_stream(list(_MODEL_TEST_MESSAGES), binding=binding, max_tokens_override=MODEL_TEST_MAX_TOKENS)
+    finally:
+        await client.aclose()
+
+
+@router.post("/providers/{provider_id}/test", dependencies=[Depends(require_trusted_client)])
+async def test_provider_model(provider_id: str, req: ModelTestRequest) -> dict[str, Any]:
+    """Send one tiny request to a model of the provider and say whether it answered.
+
+    Always 200 for a test that ran: ``{"ok": true, "elapsed_ms", "reply", "prompt_tokens", "completion_tokens"}`` or
+    ``{"ok": false, "elapsed_ms", "status", "error_type", "error"}`` (the upstream's own words, without the key).  404 when the
+    provider or the model does not exist.  The request is billed by the upstream like any other (a few tokens).
+    """
+    import asyncio
+    import time
+
+    provider = _get_provider(provider_id)
+    model_id = req.model_id.strip()
+    if not any(m.id == model_id for m in provider.models):
+        raise HTTPException(status_code=404, detail=f"Provider「{provider.name}」里没有模型「{model_id}」，请先添加。")
+    started = time.monotonic()
+
+    def elapsed() -> int:
+        return int((time.monotonic() - started) * 1000)
+
+    try:
+        resp = await asyncio.wait_for(run_model_test(provider.id, model_id), timeout=MODEL_TEST_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        return {
+            "ok": False, "elapsed_ms": elapsed(), "status": None, "error_type": "Timeout",
+            "error": f"{int(MODEL_TEST_TIMEOUT_SECONDS)} 秒内没有收到回答。",
+        }
+    except Exception as exc:  # noqa: BLE001 - whatever went wrong is what the user needs to read
+        logger.warning("Model test failed for provider %s: %s", provider.id, type(exc).__name__)
+        status = getattr(exc, "status_code", None)
+        return {
+            "ok": False,
+            "elapsed_ms": elapsed(),
+            "status": status if isinstance(status, int) else None,
+            "error_type": type(exc).__name__,
+            "error": (redact(str(exc), [provider.api_key]) or type(exc).__name__)[:600],
+        }
+    return {
+        "ok": True,
+        "elapsed_ms": elapsed(),
+        "reply": str(getattr(resp, "content", "") or "").strip()[:80],
+        "prompt_tokens": int(getattr(resp, "prompt_tokens", 0) or 0) + int(getattr(resp, "cache_read_tokens", 0) or 0)
+        + int(getattr(resp, "cache_write_tokens", 0) or 0),
+        "completion_tokens": int(getattr(resp, "completion_tokens", 0) or 0),
+    }
 
 
 # --------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 # 存档：导出、导入与转换（v0.13；v0.14 起为格式 2）
 
+<sub>[← 项目主页](../README.md) · [文档索引](README.md) · [架构](architecture.md) · [Bot](bots.md) · [模型](providers.md) · [存储](storage.md) · [存档](archive.md) · [界面](ui-guide.md)</sub>
+
 > 决策见 [v0.13-plan.md](v0.13-plan.md) 的 F24、F26–F33 与 [v0.14-plan.md](v0.14-plan.md) 的 H36、H40、H42、H43、H45；接口与载荷细节在 [v0.12-contracts.md](v0.12-contracts.md) §11.9 与 §13.9（**代码是权威**）。数据目录的布局与存储规则见 [storage.md](storage.md)。
 
 > **v0.14 的变化（格式 2）**：存档现在是**整个数据目录**——设置、Provider、价格表、官方契约、规则（剧本与学习材料）、bots（含待确认的 L0 提案）、对局（含上一份副本 `game.prev.json`）、**全部日志**（不再可选）和学习日志。v0.13 的存档（格式 1）仍然可以导入，名册会迁移成 bot（§5.5）。API Key 的规范**没有变**（§2）。单个 bot 和单局对局可以导出成小得多的 `.arenabot`、`.arenagame`（§7、§8）。

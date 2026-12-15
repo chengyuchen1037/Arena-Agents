@@ -95,6 +95,7 @@
       bindings: {}, // server defaults from GET /settings/bindings
       selectedId: null, // provider id | "new" | null
       discovered: [],
+      modelTests: {}, // v0.15: `${providerId}|${modelId}` -> {busy} | {ok, elapsed_ms, reply, error, status}
       suggestions: {}, // model id -> price suggestion | null (from "获取模型" / the match endpoint)
       pricing: Core.normalizePricingSource(null), // price source: url, entries, fetched_at, error
       pricingBusy: false,
@@ -269,6 +270,7 @@
     async function loadProviders() {
       const res = await api.get("api/providers");
       st.providers = Core.normalizeProviders(res);
+      if (typeof onChange === "function") onChange(); // (v0.15: the list of what is missing before the start counts the providers)
     }
 
     async function loadBindings() {
@@ -455,7 +457,13 @@
                 Core.formatPrice(m.cache_write_price_per_m)
               )} · 输出 ${esc(Core.formatPrice(m.output_price_per_m))} / 1M · 窗口 ${Core.numText(m.context_window_tokens)}</span>
               <span class="model-item-source" title="价格来源">来源 ${esc(m.price_source || "manual")}</span>
+              ${modelTestHtml(p.id, m.id)}
             </div>
+            <button type="button" class="btn btn-xs btn-primary-outline" data-action="test-model" ${
+              (st.modelTests[`${p.id}|${m.id}`] || {}).busy ? "disabled" : ""
+            } title="向这个模型发一次最小的真实请求（会消耗几个 token），确认地址、Key 和模型都可用">${
+              (st.modelTests[`${p.id}|${m.id}`] || {}).busy ? "测试中…" : "测试连接"
+            }</button>
             <button type="button" class="btn btn-xs" data-action="edit-model" ${
               readOnly ? "disabled" : ""
             }>编辑价格</button>
@@ -481,6 +489,39 @@
       renderDiscoverAvailability();
       renderDiscover();
       updateModelMode();
+    }
+
+    /** v0.15: the line under a model that says how its connectivity test went ("" before the first test). */
+    function modelTestHtml(providerId, modelId) {
+      const t = st.modelTests[`${providerId}|${modelId}`];
+      if (!t || t.busy) return "";
+      if (t.ok) {
+        const secs = (Number(t.elapsed_ms || 0) / 1000).toFixed(1);
+        return `<span class="model-test ok" role="status">✔ 连接正常（${esc(secs)} 秒）${t.reply ? ` · 模型回复：${esc(t.reply)}` : ""}</span>`;
+      }
+      const head = t.status ? `HTTP ${esc(String(t.status))} · ` : "";
+      return `<span class="model-test fail" role="status">✖ 连接失败：${head}${esc(t.error || "未知错误")}</span>`;
+    }
+
+    /** v0.15: one tiny real request to a model (POST api/providers/{id}/test); the answer is shown under the model. */
+    async function testModel(modelId) {
+      const p = current();
+      if (!p || !modelId) return;
+      const key = `${p.id}|${modelId}`;
+      if ((st.modelTests[key] || {}).busy) return;
+      st.modelTests[key] = { busy: true };
+      renderModelList();
+      try {
+        const res = await api.post(`api/providers/${encodeURIComponent(p.id)}/test`, { model_id: modelId });
+        st.modelTests[key] = res && typeof res === "object" ? res : { ok: false, error: "服务端没有返回结果" };
+      } catch (e) {
+        const missing = e && e.status === 404 && !/没有模型/.test(String(e.message || ""));
+        st.modelTests[key] = {
+          ok: false,
+          error: missing ? "当前运行的服务还没有这个功能，请重启服务后再试。" : (e && e.message) || "请求失败",
+        };
+      }
+      renderModelList();
     }
 
     /**
@@ -941,13 +982,29 @@
             renderDiscover();
           } else if (action === "remove-model") {
             removeModel(modelId);
+          } else if (action === "test-model") {
+            testModel(modelId);
           }
         });
       }
       const close = $("btn-close-provider-modal");
       if (close) close.addEventListener("click", () => hide(el.providerModal));
+      // v0.15: the dialog is the first tab of "模型设置".  Its button is the tab "① 接入模型" in the head of the bindings dialog, and the tab
+      // "② 模型绑定" in its own head goes back: one dialog closes, the other opens.
       const open = $("btn-open-provider-modal");
-      if (open) open.addEventListener("click", openProviderModal);
+      if (open) {
+        open.addEventListener("click", () => {
+          hide(el.bindingsModal);
+          openProviderModal();
+        });
+      }
+      const toBindings = $("btn-ms-to-bindings");
+      if (toBindings) {
+        toBindings.addEventListener("click", () => {
+          hide(el.providerModal);
+          openBindingsFresh();
+        });
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -1466,6 +1523,11 @@
       load,
       onSession,
       openBindings: openBindingsFresh,
+      // v0.15: the two dialogs are the two tabs of "模型设置" (guide.js switches between them)
+      openProviders: openProviderModal,
+      closeProviders: () => hide(el.providerModal),
+      closeBindings: () => hide(el.bindingsModal),
+      testModel,
       getProviders: () => st.providers,
       getBindingsFor: effectiveBinding,
       _state: st, // exposed for tests
